@@ -1,0 +1,516 @@
+.lockora {
+	max-width: 1180px;
+}
+
+.lockora-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+	margin: 20px 0;
+}
+
+.lockora-panel {
+	background: #fff;
+	border: 1px solid #c3c4c7;
+	box-sizing: border-box;
+	margin: 16px 0;
+	padding: 18px;
+}
+
+.lockora-panel h2 {
+	margin-top: 0;
+}
+
+.lockora-panel h3 {
+	margin: 0;
+}
+
+.lockora-feed-status {
+	align-items: flex-start;
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	display: flex;
+	gap: 12px;
+	margin-top: 14px;
+	padding: 12px;
+}
+
+.lockora-feed-status p {
+	margin: 4px 0 0;
+}
+
+.lockora-group-header {
+	align-items: center;
+	border-top: 1px solid #dcdcde;
+	display: flex;
+	gap: 16px;
+	justify-content: space-between;
+	margin: 22px 0 12px;
+	padding-top: 18px;
+}
+
+.lockora-group-header:first-of-type {
+	border-top: 0;
+	margin-top: 8px;
+	padding-top: 0;
+}
+
+.lockora-group-counts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	justify-content: flex-end;
+}
+
+.lockora-finding-grid {
+	display: grid;
+	gap: 12px;
+	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.lockora-finding-card {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-left: 5px solid #8c8f94;
+	box-sizing: border-box;
+	min-height: 168px;
+	padding: 14px;
+}
+
+.lockora-card-pass {
+	border-left-color: #00a32a;
+}
+
+.lockora-card-warning {
+	border-left-color: #dba617;
+}
+
+.lockora-card-fail {
+	border-left-color: #d63638;
+}
+
+.lockora-finding-top {
+	align-items: center;
+	display: flex;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.lockora-finding-card h4 {
+	font-size: 15px;
+	line-height: 1.3;
+	margin: 12px 0 8px;
+}
+
+.lockora-finding-card p {
+	margin: 0;
+}
+
+.lockora-evidence {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	color: #50575e;
+	font-family: Consolas, Monaco, monospace;
+	font-size: 12px;
+	margin-top: 12px;
+	overflow-wrap: anywhere;
+	padding: 8px;
+}
+
+.lockora-empty-state {
+	background: #f6f7f7;
+	border: 1px dashed #a7aaad;
+	padding: 18px;
+}
+
+.lockora-empty-state p {
+	margin: 6px 0 0;
+}
+
+.lockora-score {
+	align-items: baseline;
+	display: flex;
+	gap: 8px;
+}
+
+.lockora-score span {
+	font-size: 42px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.lockora-score small {
+	color: #646970;
+}
+
+.lockora-score-label {
+	display: inline-block;
+	font-weight: 700;
+	margin: 8px 0 4px;
+}
+
+.lockora-score-label-good {
+	color: #0a4b27;
+}
+
+.lockora-score-label-fair {
+	color: #4f46e5;
+}
+
+.lockora-score-label-needs-work {
+	color: #8a5a00;
+}
+
+.lockora-score-label-critical {
+	color: #b32d2e;
+}
+
+.lockora-status {
+	border-left: 4px solid #d63638;
+	margin: 0 0 14px;
+	padding: 8px 12px;
+}
+
+.lockora-status-good {
+	border-left-color: #00a32a;
+}
+
+.lockora-status-warn {
+	border-left-color: #dba617;
+}
+
+.lockora-client-report {
+	border-top: 4px solid #1f6feb;
+}
+
+.lockora-report-toolbar {
+	align-items: flex-start;
+	display: flex;
+	gap: 16px;
+	justify-content: space-between;
+}
+
+.lockora-report-toolbar h2 {
+	font-size: 24px;
+	line-height: 1.2;
+	margin: 2px 0 0;
+}
+
+.lockora-report-hero {
+	align-items: center;
+	background: #f6f8fb;
+	border: 1px solid #d8dee8;
+	display: grid;
+	gap: 18px;
+	grid-template-columns: minmax(0, 1fr) auto;
+	margin: 18px 0 12px;
+	padding: 18px;
+}
+
+.lockora-report-hero strong {
+	display: block;
+	font-size: 20px;
+	line-height: 1.3;
+	margin-bottom: 8px;
+}
+
+.lockora-report-hero p {
+	font-size: 14px;
+	line-height: 1.6;
+	margin: 0;
+}
+
+.lockora-report-score {
+	background: #fff;
+	border: 1px solid #d8dee8;
+	min-width: 132px;
+	padding: 14px;
+	text-align: center;
+}
+
+.lockora-report-score span {
+	display: inline-block;
+	font-size: 38px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.lockora-report-score small {
+	color: #646970;
+	font-size: 14px;
+}
+
+.lockora-report-score em {
+	color: #1d2327;
+	display: block;
+	font-style: normal;
+	font-weight: 700;
+	margin-top: 8px;
+}
+
+.lockora-report-score-good {
+	border-top: 4px solid #008a20;
+}
+
+.lockora-report-score-fair,
+.lockora-report-score-needs-work {
+	border-top: 4px solid #dba617;
+}
+
+.lockora-report-score-critical {
+	border-top: 4px solid #d63638;
+}
+
+.lockora-report-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 16px;
+}
+
+.lockora-report-meta span {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 6px 9px;
+}
+
+.lockora-report-columns {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: minmax(0, 1.3fr) minmax(260px, .7fr);
+}
+
+.lockora-report-block {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	margin-top: 16px;
+	padding: 16px;
+}
+
+.lockora-report-block h3 {
+	font-size: 15px;
+	margin: 0 0 10px;
+}
+
+.lockora-report-block li {
+	line-height: 1.5;
+	margin-bottom: 8px;
+}
+
+.lockora-report-actions {
+	display: grid;
+	gap: 8px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.lockora-report-actions li {
+	background: #f6f7f7;
+	border-left: 3px solid #1f6feb;
+	margin: 0;
+	padding: 10px 12px;
+}
+
+.lockora-report-footer {
+	align-items: center;
+	border-top: 1px solid #dcdcde;
+	display: flex;
+	justify-content: space-between;
+	margin-top: 18px;
+	padding-top: 14px;
+}
+
+.lockora-promo-panel {
+	align-items: center;
+	background: #0f1720;
+	border: 1px solid #0f1720;
+	box-sizing: border-box;
+	color: #fff;
+	display: grid;
+	gap: 18px;
+	grid-template-columns: minmax(0, 1fr) auto;
+	margin: 16px 0;
+	padding: 20px;
+}
+
+.lockora-promo-panel h2 {
+	color: #fff;
+	margin: 4px 0 8px;
+}
+
+.lockora-promo-panel p {
+	color: #dbe4ee;
+	margin: 0;
+	max-width: 760px;
+}
+
+.lockora-kicker {
+	font-size: 12px;
+	font-weight: 700;
+	letter-spacing: .04em;
+	text-transform: uppercase;
+}
+
+.lockora-promo-button {
+	justify-self: end;
+	white-space: nowrap;
+}
+
+.lockora-promo-author {
+	grid-column: 1 / -1;
+	font-size: 12px;
+}
+
+.lockora-toggles {
+	display: grid;
+	gap: 12px;
+}
+
+.lockora-toggle {
+	align-items: center;
+	border: 1px solid #dcdcde;
+	display: flex;
+	gap: 16px;
+	justify-content: space-between;
+	padding: 12px;
+}
+
+.lockora-toggle p {
+	margin: 4px 0 0;
+}
+
+.lockora-key-form {
+	display: grid;
+	gap: 10px;
+	max-width: 560px;
+}
+
+.lockora-key-form input[type="password"] {
+	max-width: 100%;
+	width: 420px;
+}
+
+.lockora-checkbox {
+	align-items: center;
+	display: flex;
+	gap: 6px;
+}
+
+.lockora-pill {
+	border-radius: 999px;
+	display: inline-block;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1;
+	padding: 5px 8px;
+}
+
+.lockora-severity {
+	color: #50575e;
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.lockora-severity-high {
+	color: #b32d2e;
+}
+
+.lockora-severity-medium {
+	color: #8a5a00;
+}
+
+.lockora-severity-low,
+.lockora-severity-info {
+	color: #50575e;
+}
+
+.lockora-pass {
+	background: #d1e7dd;
+	color: #0a4b27;
+}
+
+.lockora-warning {
+	background: #fff3cd;
+	color: #674e00;
+}
+
+.lockora-fail {
+	background: #f8d7da;
+	color: #8a2424;
+}
+
+@media (max-width: 782px) {
+	.lockora-grid {
+		grid-template-columns: 1fr;
+	}
+
+	.lockora-toggle {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+
+	.lockora-group-header {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+
+	.lockora-promo-panel {
+		align-items: flex-start;
+		grid-template-columns: 1fr;
+	}
+
+	.lockora-promo-button {
+		justify-self: start;
+	}
+
+	.lockora-report-toolbar,
+	.lockora-report-footer {
+		display: block;
+	}
+
+	.lockora-report-toolbar .button {
+		margin-top: 12px;
+	}
+
+	.lockora-report-hero,
+	.lockora-report-columns,
+	.lockora-report-actions {
+		grid-template-columns: 1fr;
+	}
+}
+
+@media print {
+	#adminmenumain,
+	#wpadminbar,
+	#wpfooter,
+	.notice,
+	.lockora-grid,
+	.lockora-promo-panel,
+	.lockora-panel:not(.lockora-client-report) {
+		display: none !important;
+	}
+
+	#wpcontent,
+	#wpbody-content {
+		margin: 0 !important;
+		padding: 0 !important;
+	}
+
+	.lockora {
+		max-width: none;
+	}
+
+	.lockora-client-report {
+		border: 0;
+		box-shadow: none;
+		margin: 0;
+	}
+
+	.lockora-report-toolbar .button {
+		display: none;
+	}
+}
