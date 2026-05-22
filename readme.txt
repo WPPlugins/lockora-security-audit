@@ -4,7 +4,7 @@ Tags: security, hardening, vulnerability scanner, ai, site health
 Requires at least: 7.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,6 +13,10 @@ Lockora Security Audit checks WordPress security posture, hardening, core integr
 == Description ==
 
 Lockora Security Audit helps site owners and agencies review a WordPress site's security posture from the admin area.
+
+= Plugin Website =
+
+Visit the official Lockora Audit website at https://lockora-audit.com/ for product information, contact details, privacy policy, and terms.
 
 Current prototype features include:
 
@@ -27,7 +31,7 @@ Current prototype features include:
 * Administrator account posture checks for default usernames, excess admins, inactive admins, user ID 1 exposure, and an admin username/email inventory.
 * Optional known vulnerability matching with a configured Wordfence Intelligence API key.
 * Optional WordPress 7 AI client reports through the site's configured AI Connector.
-* Reversible hardening toggles for XML-RPC, REST user routes, generator tag output, and basic security headers.
+* Reversible hardening toggles for public registration, file editors, uploads PHP execution, version output, login feedback, directory browsing, user enumeration, X-Powered-By, admin username registrations, XML-RPC, matching login/display-name registrations, and basic security headers.
 
 == External Services ==
 
@@ -80,6 +84,10 @@ No. It can optionally use a configured Wordfence Intelligence API key for known 
 The plugin is designed to send sanitized scan findings only. It does not intentionally send passwords, salts, API keys, raw logs, user lists, or file contents.
 
 == Changelog ==
+
+= 0.1.1 =
+* Fixed HTTP security header scanning when a server returns duplicate headers as arrays.
+* Added expanded Basic Hardening controls and a plugin website section in the directory description.
 
 = 0.1.0 =
 * Initial prototype with manual scans, hardening checks, core integrity checks, PHP version checks, vulnerability posture checks, optional Wordfence feed matching, and optional client-ready AI reports.
