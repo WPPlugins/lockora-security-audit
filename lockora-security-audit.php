@@ -1,14 +1,12 @@
 <?php
 /**
  * Plugin Name: Lockora Security Audit
- * Plugin URI: https://lockora-audit.com/
- * Description: Lockora Security Audit provides WordPress security checks, hardening guidance, vulnerability posture scanning, and optional WordPress 7 AI client reports.
- * Version: 0.1.1
+ * Description: Lockora Security Audit provides WordPress security checks, hardening guidance, vulnerability posture scanning, and optional AI client reports where supported.
+ * Version: 0.1.2
  * Author: Guido Schad
- * Author URI: https://lockora-audit.com/
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
- * Requires at least: 7.0
+ * Requires at least: 6.0
  * Requires PHP: 7.4
  * Text Domain: lockora-security-audit
  *
@@ -24,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Main Lockora Security Audit plugin controller.
  */
 final class Lockora_Security_Audit_Plugin {
-	public const VERSION = '0.1.1';
+	public const VERSION = '0.1.2';
 
 	private const OPTION_HARDENING            = 'lockora_hardening';
 	private const OPTION_LAST_SCAN            = 'lockora_last_scan';
@@ -54,13 +52,8 @@ final class Lockora_Security_Audit_Plugin {
 		add_action( 'admin_post_lockora_generate_salts', array( __CLASS__, 'handle_generate_salts' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_admin_assets' ) );
 		add_action( 'send_headers', array( __CLASS__, 'maybe_send_security_headers' ) );
-		add_action( 'template_redirect', array( __CLASS__, 'maybe_block_author_enumeration' ), 0 );
 		add_filter( 'lockora_vulnerability_findings', array( __CLASS__, 'add_wordfence_vulnerability_findings' ) );
 
-		add_filter( 'option_users_can_register', array( __CLASS__, 'maybe_disable_public_registration' ) );
-		add_filter( 'file_mod_allowed', array( __CLASS__, 'maybe_disable_file_editors' ), 10, 2 );
-		add_filter( 'login_errors', array( __CLASS__, 'maybe_prevent_login_feedback' ) );
-		add_filter( 'registration_errors', array( __CLASS__, 'maybe_validate_registration_hardening' ), 10, 3 );
 		add_filter( 'xmlrpc_enabled', array( __CLASS__, 'maybe_disable_xmlrpc' ), 99 );
 		add_filter( 'rest_endpoints', array( __CLASS__, 'maybe_limit_rest_users' ), 99 );
 
@@ -153,7 +146,7 @@ final class Lockora_Security_Audit_Plugin {
 					</section>
 
 				<section class="lockora-panel">
-					<h2><?php esc_html_e( 'WordPress 7 AI Client', 'lockora-security-audit' ); ?></h2>
+					<h2><?php esc_html_e( 'AI Client Reports', 'lockora-security-audit' ); ?></h2>
 						<?php if ( self::supports_ai() ) : ?>
 							<p class="lockora-status lockora-status-good"><?php esc_html_e( 'Available. Configure a provider under Settings > Connectors.', 'lockora-security-audit' ); ?></p>
 							<p class="description"><?php echo esc_html( $ai_state['message'] ); ?></p>
@@ -165,8 +158,8 @@ final class Lockora_Security_Audit_Plugin {
 								<input type="hidden" name="action" value="lockora_generate_ai_summary">
 								<?php submit_button( __( 'Generate Client Report', 'lockora-security-audit' ), 'primary', 'submit', false, $ai_state['allowed'] ? array() : array( 'disabled' => 'disabled' ) ); ?>
 							</form>
-						<?php else : ?>
-							<p class="lockora-status lockora-status-warn"><?php esc_html_e( 'Not available in this WordPress install.', 'lockora-security-audit' ); ?></p>
+							<?php else : ?>
+								<p class="lockora-status lockora-status-warn"><?php esc_html_e( 'Not available. AI client reports require WordPress 7.0 or newer with AI Client support enabled.', 'lockora-security-audit' ); ?></p>
 					<?php endif; ?>
 				</section>
 			</div>
@@ -180,7 +173,7 @@ final class Lockora_Security_Audit_Plugin {
 			<?php self::render_ai_client_report( $summary, $report ); ?>
 
 				<section class="lockora-panel">
-					<h2><?php esc_html_e( 'Basic Hardening', 'lockora-security-audit' ); ?></h2>
+					<h2><?php esc_html_e( 'Hardening Toggles', 'lockora-security-audit' ); ?></h2>
 					<div class="lockora-toggles">
 					<?php
 					foreach ( self::hardening_actions() as $id => $action ) {
@@ -502,8 +495,6 @@ final class Lockora_Security_Audit_Plugin {
 		$options        = self::get_hardening_options();
 		$options[ $id ] = $enabled;
 		update_option( self::OPTION_HARDENING, $options, false );
-
-		self::maybe_apply_filesystem_hardening( $id, $enabled );
 
 		self::redirect_with_message( $enabled ? __( 'Hardening action enabled.', 'lockora-security-audit' ) : __( 'Hardening action disabled.', 'lockora-security-audit' ) );
 	}
@@ -973,15 +964,8 @@ final class Lockora_Security_Audit_Plugin {
 			self::check_plugin_update_posture(),
 			self::check_theme_update_posture(),
 			self::check_vulnerability_feed(),
-			self::check_public_registration(),
 			self::check_xmlrpc(),
 			self::check_rest_user_routes(),
-			self::check_login_feedback_hardening(),
-			self::check_directory_browsing_hardening(),
-			self::check_uploads_php_execution_hardening(),
-			self::check_x_powered_by_hardening(),
-			self::check_admin_username_blocking(),
-			self::check_matching_login_display_name_registration(),
 			self::check_inactive_plugins(),
 			self::check_inactive_themes(),
 			self::check_default_admin_username(),
@@ -1880,104 +1864,6 @@ final class Lockora_Security_Audit_Plugin {
 		);
 	}
 
-	private static function check_public_registration(): array {
-		$enabled = (bool) get_option( 'users_can_register' );
-
-		return self::finding(
-			'public_registration',
-			$enabled ? 'warning' : 'pass',
-			'medium',
-			__( 'Public user registration', 'lockora-security-audit' ),
-			$enabled ? __( 'Disable public user registration unless the site intentionally accepts new accounts.', 'lockora-security-audit' ) : __( 'Public user registration is disabled.', 'lockora-security-audit' ),
-			$enabled ? 'users_can_register=1' : 'users_can_register=0',
-			__( 'Access Control', 'lockora-security-audit' )
-		);
-	}
-
-	private static function check_login_feedback_hardening(): array {
-		$enabled = self::is_hardening_enabled( 'prevent_login_feedback' );
-
-		return self::finding(
-			'login_feedback_hardening',
-			$enabled ? 'pass' : 'warning',
-			'low',
-			__( 'Login error feedback', 'lockora-security-audit' ),
-			$enabled ? __( 'Login errors are replaced with a generic message.', 'lockora-security-audit' ) : __( 'Use generic login errors to avoid revealing whether a username or email exists.', 'lockora-security-audit' ),
-			$enabled ? 'generic login_errors filter active' : 'default login feedback may reveal account state',
-			__( 'Access Control', 'lockora-security-audit' )
-		);
-	}
-
-	private static function check_directory_browsing_hardening(): array {
-		$enabled = self::is_hardening_enabled( 'disable_directory_browsing' );
-
-		return self::finding(
-			'directory_browsing_hardening',
-			$enabled ? 'pass' : 'warning',
-			'medium',
-			__( 'Directory browsing', 'lockora-security-audit' ),
-			$enabled ? __( 'Lockora has added a managed directory browsing rule for Apache-compatible servers.', 'lockora-security-audit' ) : __( 'Disable directory indexes at the server level so visitors cannot list files in browsable folders.', 'lockora-security-audit' ),
-			$enabled ? 'Options -Indexes managed by Lockora' : 'directory index protection not managed by Lockora',
-			__( 'Configuration', 'lockora-security-audit' )
-		);
-	}
-
-	private static function check_uploads_php_execution_hardening(): array {
-		$enabled = self::is_hardening_enabled( 'prevent_uploads_php_execution' );
-
-		return self::finding(
-			'uploads_php_execution_hardening',
-			$enabled ? 'pass' : 'warning',
-			'high',
-			__( 'PHP execution in uploads', 'lockora-security-audit' ),
-			$enabled ? __( 'Lockora has added a managed uploads rule for Apache-compatible servers.', 'lockora-security-audit' ) : __( 'Block PHP execution in wp-content/uploads to reduce the impact of malicious file uploads.', 'lockora-security-audit' ),
-			$enabled ? 'uploads .htaccess managed by Lockora' : 'uploads PHP execution protection not managed by Lockora',
-			__( 'File Integrity', 'lockora-security-audit' )
-		);
-	}
-
-	private static function check_x_powered_by_hardening(): array {
-		$enabled = self::is_hardening_enabled( 'unset_x_powered_by' );
-
-		return self::finding(
-			'x_powered_by_hardening',
-			$enabled ? 'pass' : 'warning',
-			'low',
-			__( 'X-Powered-By header', 'lockora-security-audit' ),
-			$enabled ? __( 'Lockora removes the X-Powered-By header when WordPress sends response headers.', 'lockora-security-audit' ) : __( 'Remove X-Powered-By where possible to reduce unnecessary technology disclosure.', 'lockora-security-audit' ),
-			$enabled ? 'header_remove(X-Powered-By)' : 'X-Powered-By removal not enabled',
-			__( 'Headers', 'lockora-security-audit' )
-		);
-	}
-
-	private static function check_admin_username_blocking(): array {
-		$enabled = self::is_hardening_enabled( 'block_admin_username' );
-
-		return self::finding(
-			'admin_username_blocking',
-			$enabled ? 'pass' : 'warning',
-			'medium',
-			__( 'admin username registration', 'lockora-security-audit' ),
-			$enabled ? __( 'New public registrations using the login admin are blocked.', 'lockora-security-audit' ) : __( 'Block new public registrations that try to reserve the common admin username.', 'lockora-security-audit' ),
-			$enabled ? 'registration_errors blocks user_login=admin' : 'admin username blocking disabled',
-			__( 'Access Control', 'lockora-security-audit' )
-		);
-	}
-
-	private static function check_matching_login_display_name_registration(): array {
-		$enabled = self::is_hardening_enabled( 'block_matching_login_display_name' );
-
-		return self::finding(
-			'matching_login_display_name_registration',
-			$enabled ? 'pass' : 'warning',
-			'low',
-			__( 'Matching login and display name', 'lockora-security-audit' ),
-			$enabled ? __( 'Registrations where the public display name matches the login are blocked.', 'lockora-security-audit' ) : __( 'Require a public display name that differs from the login to reduce username exposure.', 'lockora-security-audit' ),
-			$enabled ? 'registration_errors validates display_name' : 'matching login/display-name registrations allowed',
-			__( 'Access Control', 'lockora-security-audit' )
-		);
-	}
-
 	private static function check_inactive_plugins(): array {
 		if ( ! function_exists( 'get_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -2423,7 +2309,7 @@ final class Lockora_Security_Audit_Plugin {
 			$supported ? 'pass' : 'warning',
 			'info',
 			__( 'WordPress AI Client', 'lockora-security-audit' ),
-			$supported ? __( 'AI client reports can use the configured WordPress 7 connector.', 'lockora-security-audit' ) : __( 'Install WordPress 7 or enable AI support before using AI client reports.', 'lockora-security-audit' ),
+			$supported ? __( 'AI client reports can use the configured WordPress AI connector.', 'lockora-security-audit' ) : __( 'AI client reports require WordPress 7.0 or newer with AI Client support enabled. All non-AI security checks continue to work without it.', 'lockora-security-audit' ),
 			$supported ? 'wp_ai_client_prompt available' : 'wp_ai_client_prompt unavailable',
 			__( 'AI', 'lockora-security-audit' )
 		);
@@ -2433,6 +2319,11 @@ final class Lockora_Security_Audit_Plugin {
 		static $supported = null;
 
 		if ( null !== $supported ) {
+			return $supported;
+		}
+
+		if ( ! self::is_wordpress_version_at_least( '7.0' ) ) {
+			$supported = false;
 			return $supported;
 		}
 
@@ -2459,55 +2350,27 @@ final class Lockora_Security_Audit_Plugin {
 		return $supported;
 	}
 
+	private static function is_wordpress_version_at_least( string $minimum ): bool {
+		return version_compare( get_bloginfo( 'version' ), $minimum, '>=' );
+	}
+
 	private static function hardening_actions(): array {
 		return array(
-			'disable_public_registration' => array(
-				'title'       => __( 'Disable "anyone can register"', 'lockora-security-audit' ),
-				'description' => __( 'Forces public user registration off while enabled. Reversible.', 'lockora-security-audit' ),
-			),
-			'disable_file_editors'        => array(
-				'title'       => __( 'Disable the built-in file editors', 'lockora-security-audit' ),
-				'description' => __( 'Blocks WordPress theme and plugin file editor access through the file_mod_allowed filter. Reversible.', 'lockora-security-audit' ),
-			),
-			'prevent_uploads_php_execution' => array(
-				'title'       => __( 'Prevent code execution in the public Uploads folder', 'lockora-security-audit' ),
-				'description' => __( 'Writes a managed .htaccess rule to block PHP execution in wp-content/uploads on Apache-compatible servers.', 'lockora-security-audit' ),
-			),
-			'hide_generator'              => array(
-				'title'       => __( 'Hide your WordPress version', 'lockora-security-audit' ),
-				'description' => __( 'Removes the WordPress version generator meta tag from the front end. Reversible.', 'lockora-security-audit' ),
-			),
-			'prevent_login_feedback'      => array(
-				'title'       => __( 'Prevent login feedback', 'lockora-security-audit' ),
-				'description' => __( 'Replaces detailed login errors with a generic message. Reversible.', 'lockora-security-audit' ),
-			),
-			'disable_directory_browsing'  => array(
-				'title'       => __( 'Disable directory browsing', 'lockora-security-audit' ),
-				'description' => __( 'Writes a managed Options -Indexes rule to the site .htaccess file on Apache-compatible servers.', 'lockora-security-audit' ),
-			),
-			'limit_rest_users'            => array(
-				'title'       => __( 'Disable user enumeration', 'lockora-security-audit' ),
-				'description' => __( 'Limits REST user routes for logged-out visitors and blocks numeric author archive enumeration. Reversible.', 'lockora-security-audit' ),
-			),
-			'unset_x_powered_by'          => array(
-				'title'       => __( 'Unset X-Powered-By header', 'lockora-security-audit' ),
-				'description' => __( 'Removes the X-Powered-By response header when WordPress sends headers. Reversible.', 'lockora-security-audit' ),
-			),
-			'block_admin_username'        => array(
-				'title'       => __( "Block the username 'admin'", 'lockora-security-audit' ),
-				'description' => __( 'Blocks new public registrations using the common admin login. Reversible.', 'lockora-security-audit' ),
-			),
 			'disable_xmlrpc'              => array(
 				'title'       => __( 'Disable XML-RPC', 'lockora-security-audit' ),
 				'description' => __( 'Disables XML-RPC through the xmlrpc_enabled filter. Reversible.', 'lockora-security-audit' ),
 			),
+			'limit_rest_users'            => array(
+				'title'       => __( 'Limit REST user routes', 'lockora-security-audit' ),
+				'description' => __( 'Removes common REST user listing endpoints for logged-out visitors. Reversible.', 'lockora-security-audit' ),
+			),
+			'hide_generator'              => array(
+				'title'       => __( 'Hide WordPress generator tag', 'lockora-security-audit' ),
+				'description' => __( 'Removes the WordPress version generator meta tag from the front end. Reversible.', 'lockora-security-audit' ),
+			),
 			'send_basic_security_headers' => array(
 				'title'       => __( 'Send basic security headers', 'lockora-security-audit' ),
 				'description' => __( 'Adds nosniff, frame, referrer, and permissions headers from WordPress. Prefer server/CDN headers for production.', 'lockora-security-audit' ),
-			),
-			'block_matching_login_display_name' => array(
-				'title'       => __( 'Block user registrations when login and display name are the same', 'lockora-security-audit' ),
-				'description' => __( 'Requires public registration forms to provide a display name that differs from the login. Reversible.', 'lockora-security-audit' ),
 			),
 		);
 	}
@@ -2524,30 +2387,6 @@ final class Lockora_Security_Audit_Plugin {
 		return ! empty( $options[ $id ] );
 	}
 
-	public static function maybe_disable_public_registration( $value ) {
-		return self::is_hardening_enabled( 'disable_public_registration' ) ? '0' : $value;
-	}
-
-	public static function maybe_disable_file_editors( bool $allowed, string $context ): bool {
-		if ( ! self::is_hardening_enabled( 'disable_file_editors' ) ) {
-			return $allowed;
-		}
-
-		if ( in_array( $context, array( 'capability_edit_themes', 'edit_plugins', 'edit_themes' ), true ) ) {
-			return false;
-		}
-
-		return $allowed;
-	}
-
-	public static function maybe_prevent_login_feedback( string $error ): string {
-		if ( ! self::is_hardening_enabled( 'prevent_login_feedback' ) ) {
-			return $error;
-		}
-
-		return __( 'Login failed. Check your credentials and try again.', 'lockora-security-audit' );
-	}
-
 	public static function maybe_disable_xmlrpc( bool $enabled ): bool {
 		return self::is_hardening_enabled( 'disable_xmlrpc' ) ? false : $enabled;
 	}
@@ -2562,51 +2401,8 @@ final class Lockora_Security_Audit_Plugin {
 		return $endpoints;
 	}
 
-	public static function maybe_block_author_enumeration(): void {
-		if ( ! self::is_hardening_enabled( 'limit_rest_users' ) || is_admin() || is_user_logged_in() ) {
-			return;
-		}
-
-		if ( is_author() && isset( $_GET['author'] ) ) {
-			wp_safe_redirect( home_url( '/' ), 301 );
-			exit;
-		}
-	}
-
-	public static function maybe_validate_registration_hardening( WP_Error $errors, string $sanitized_user_login, string $user_email ): WP_Error {
-		unset( $user_email );
-
-		if ( self::is_hardening_enabled( 'block_admin_username' ) && 'admin' === strtolower( $sanitized_user_login ) ) {
-			$errors->add(
-				'lockora_blocked_admin_username',
-				__( 'For security, choose a username other than admin.', 'lockora-security-audit' )
-			);
-		}
-
-		if ( self::is_hardening_enabled( 'block_matching_login_display_name' ) ) {
-			$display_name = isset( $_POST['display_name'] ) ? sanitize_text_field( wp_unslash( $_POST['display_name'] ) ) : $sanitized_user_login;
-
-			if ( '' !== $display_name && 0 === strcasecmp( $display_name, $sanitized_user_login ) ) {
-				$errors->add(
-					'lockora_matching_login_display_name',
-					__( 'For security, choose a public display name that is different from your username.', 'lockora-security-audit' )
-				);
-			}
-		}
-
-		return $errors;
-	}
-
 	public static function maybe_send_security_headers(): void {
-		if ( headers_sent() ) {
-			return;
-		}
-
-		if ( self::is_hardening_enabled( 'unset_x_powered_by' ) ) {
-			header_remove( 'X-Powered-By' );
-		}
-
-		if ( ! self::is_hardening_enabled( 'send_basic_security_headers' ) ) {
+		if ( ! self::is_hardening_enabled( 'send_basic_security_headers' ) || headers_sent() ) {
 			return;
 		}
 
@@ -2618,72 +2414,6 @@ final class Lockora_Security_Audit_Plugin {
 		if ( is_ssl() && 'https' === wp_parse_url( home_url(), PHP_URL_SCHEME ) ) {
 			header( 'Strict-Transport-Security: max-age=31536000; includeSubDomains' );
 		}
-	}
-
-	private static function maybe_apply_filesystem_hardening( string $id, bool $enabled ): void {
-		if ( 'disable_directory_browsing' === $id ) {
-			self::update_htaccess_markers(
-				ABSPATH . '.htaccess',
-				'Lockora Security Audit Directory Browsing',
-				$enabled ? array( 'Options -Indexes' ) : array()
-			);
-		}
-
-		if ( 'prevent_uploads_php_execution' === $id ) {
-			$uploads = wp_upload_dir();
-
-			if ( empty( $uploads['basedir'] ) ) {
-				return;
-			}
-
-			$upload_dir = untrailingslashit( $uploads['basedir'] );
-
-			if ( ! is_dir( $upload_dir ) && ! wp_mkdir_p( $upload_dir ) ) {
-				return;
-			}
-
-			self::update_htaccess_markers(
-				$upload_dir . '/.htaccess',
-				'Lockora Security Audit Uploads PHP Execution',
-				$enabled ? self::uploads_php_execution_rules() : array()
-			);
-		}
-	}
-
-	private static function update_htaccess_markers( string $path, string $marker, array $rules ): bool {
-		if ( ! function_exists( 'insert_with_markers' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/misc.php';
-		}
-
-		$directory = dirname( $path );
-
-		if ( ! is_dir( $directory ) || ! is_writable( $directory ) ) {
-			return false;
-		}
-
-		if ( file_exists( $path ) && ! is_writable( $path ) ) {
-			return false;
-		}
-
-		return insert_with_markers( $path, $marker, $rules );
-	}
-
-	private static function uploads_php_execution_rules(): array {
-		return array(
-			'<IfModule mod_authz_core.c>',
-			'  <FilesMatch "\.(php|phtml|php3|php4|php5|php7|php8|phar)$">',
-			'    Require all denied',
-			'  </FilesMatch>',
-			'</IfModule>',
-			'<IfModule !mod_authz_core.c>',
-			'  <FilesMatch "\.(php|phtml|php3|php4|php5|php7|php8|phar)$">',
-			'    Deny from all',
-			'  </FilesMatch>',
-			'</IfModule>',
-			'Options -ExecCGI',
-			'RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phar',
-			'RemoveType .php .phtml .php3 .php4 .php5 .php7 .php8 .phar',
-		);
 	}
 
 	private static function get_admin_notice_message(): string {

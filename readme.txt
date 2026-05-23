@@ -1,10 +1,10 @@
 === Lockora Security Audit ===
 Contributors: cmdgw
 Tags: security, hardening, vulnerability scanner, ai, site health
-Requires at least: 7.0
+Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.1.1
+Stable tag: 0.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,10 +13,6 @@ Lockora Security Audit checks WordPress security posture, hardening, core integr
 == Description ==
 
 Lockora Security Audit helps site owners and agencies review a WordPress site's security posture from the admin area.
-
-= Plugin Website =
-
-Visit the official Lockora Audit website at https://lockora-audit.com/ for product information, contact details, privacy policy, and terms.
 
 Current prototype features include:
 
@@ -30,8 +26,8 @@ Current prototype features include:
 * WordPress core, plugin, and theme update posture checks.
 * Administrator account posture checks for default usernames, excess admins, inactive admins, user ID 1 exposure, and an admin username/email inventory.
 * Optional known vulnerability matching with a configured Wordfence Intelligence API key.
-* Optional WordPress 7 AI client reports through the site's configured AI Connector.
-* Reversible hardening toggles for public registration, file editors, uploads PHP execution, version output, login feedback, directory browsing, user enumeration, X-Powered-By, admin username registrations, XML-RPC, matching login/display-name registrations, and basic security headers.
+* Optional AI client reports on WordPress 7.0+ when the site's AI Connector is configured.
+* Reversible hardening toggles for XML-RPC, REST user routes, generator tag output, and basic security headers.
 
 == External Services ==
 
@@ -73,7 +69,7 @@ No. It provides reversible hardening toggles for selected low-risk settings. Oth
 
 = Does Lockora Security Audit require AI? =
 
-No. The scanner works without AI. AI client reports are optional and require WordPress 7 AI Client support plus a configured AI Connector.
+No. The scanner works without AI on WordPress 6.0 and newer. AI client reports are optional and require WordPress 7.0 or newer with AI Client support plus a configured AI Connector.
 
 = Does Lockora Security Audit include a vulnerability database? =
 
@@ -85,9 +81,12 @@ The plugin is designed to send sanitized scan findings only. It does not intenti
 
 == Changelog ==
 
+= 0.1.2 =
+* Lowered the required WordPress version to 6.0 for non-AI security scanning and hardening checks.
+* Kept AI client reports disabled unless WordPress 7.0+ AI Client support is available.
+
 = 0.1.1 =
 * Fixed HTTP security header scanning when a server returns duplicate headers as arrays.
-* Added expanded Basic Hardening controls and a plugin website section in the directory description.
 
 = 0.1.0 =
 * Initial prototype with manual scans, hardening checks, core integrity checks, PHP version checks, vulnerability posture checks, optional Wordfence feed matching, and optional client-ready AI reports.
