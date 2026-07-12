@@ -4,7 +4,7 @@ Tags: security, hardening, vulnerability scanner, ai, site health
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.1.2
+Stable tag: 0.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -25,6 +25,10 @@ Current prototype features include:
 * HTTPS and HTTP security header checks.
 * WordPress core, plugin, and theme update posture checks.
 * Administrator account posture checks for default usernames, excess admins, inactive admins, user ID 1 exposure, and an admin username/email inventory.
+* Public exposure checks: debug.log and readme.html reachability, uploads directory listing, PHP execution inside uploads, and author archive user enumeration.
+* SSL certificate expiry check, database table prefix check, automatic update posture check, and detection of login protection / two-factor plugins.
+* Site Health integration: scan summary plus key configuration checks appear under Tools > Site Health > Status.
+* WP-CLI support: `wp lockora scan` and `wp lockora report`, with `--format=json` and a `--strict` flag for CI pipelines.
 * Optional known vulnerability matching with a configured Wordfence Intelligence API key.
 * Optional AI client reports on WordPress 7.0+ when the site's AI Connector is configured.
 * Reversible hardening toggles for XML-RPC, REST user routes, generator tag output, and basic security headers.
@@ -32,6 +36,8 @@ Current prototype features include:
 == External Services ==
 
 Lockora Security Audit may connect to external services only when the administrator runs a scan or generates an AI client report.
+
+During a scan the plugin also sends HTTP requests to the site's own public URL (loopback requests) to inspect response headers, debug.log and readme.html reachability, uploads directory behavior, and author archive redirects, and it opens a TLS connection to the site's own hostname to read the SSL certificate expiry date. These requests stay within the site being scanned and send no data to third parties.
 
 WordPress.org APIs:
 * Used for WordPress core checksums, PHP version support status, and WordPress core/plugin/theme update data.
@@ -80,6 +86,21 @@ No. It can optionally use a configured Wordfence Intelligence API key for known 
 The plugin is designed to send sanitized scan findings only. It does not intentionally send passwords, salts, API keys, raw logs, user lists, or file contents.
 
 == Changelog ==
+
+= 0.2.0 =
+* Fixed: wp-config.php can now be found one directory above the WordPress root, matching core behavior.
+* Fixed: authentication salt checks now use runtime constants, so salts defined outside wp-config.php (for example Bedrock-style configs) are no longer reported as missing and can no longer receive duplicate defines.
+* Fixed: generated salts can no longer be corrupted by regex replacement characters, and wp-config.php writes are now verified and rolled back if the written file does not match.
+* Fixed: admin notices are stored server-side instead of being read from the URL, removing a notice spoofing vector.
+* Fixed: network-activated plugins are no longer reported as inactive on multisite.
+* Fixed: the inactive administrator check now uses recorded last-login times instead of short-lived session tokens, removing false positives.
+* Fixed: the security header check falls back to GET when a server rejects HEAD requests, and the default fallback theme now follows WP_DEFAULT_THEME.
+* Added: public exposure checks for debug.log, readme.html, uploads directory listing, PHP execution in uploads, and author enumeration.
+* Added: SSL certificate expiry, database table prefix, automatic update posture, and login protection plugin checks.
+* Added: Site Health integration with a scan summary and key configuration tests.
+* Added: WP-CLI commands `wp lockora scan` and `wp lockora report` with JSON output and a --strict flag for CI.
+* Added: uninstall cleanup that removes all plugin options, transients, and user meta on deletion.
+* Hardened: AI report generation now uses a lock against concurrent requests, sanitizes finding text before prompting, and instructs the model to treat finding text as untrusted data.
 
 = 0.1.2 =
 * Lowered the required WordPress version to 6.0 for non-AI security scanning and hardening checks.
