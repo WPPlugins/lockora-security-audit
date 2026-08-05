@@ -4,7 +4,7 @@ Tags: security, hardening, vulnerability scanner, ai, site health
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.3.0
+Stable tag: 0.3.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,8 +23,8 @@ Current prototype features include:
 * Manual security scans.
 * Weighted security score out of 100.
 * Bounded scan history with current-versus-previous finding comparisons.
-* WordPress core file integrity checks using official checksums.
-* WordPress authentication key and salt checks, with an explicit action to generate missing salts.
+* WordPress core file integrity checks using official checksums, with CSV and TXT exports.
+* WordPress authentication key and salt checks, with explicit actions to generate missing salts or rotate the keys stored in wp-config.php.
 * Must-use plugin directory presence checks.
 * PHP version status using WordPress.org Serve Happy data.
 * HTTPS and HTTP security header checks.
@@ -92,6 +92,11 @@ No. It can optionally use a configured Wordfence Intelligence API key for known 
 The plugin is designed to send sanitized scan findings only. It does not intentionally send passwords, salts, API keys, raw logs, user lists, or file contents.
 
 == Changelog ==
+
+= 0.3.1 =
+* Added CSV and TXT exports for WordPress core integrity results.
+* Added a clipboard action for unexpected WordPress core files.
+* Added guarded one-click rotation of authentication keys and salts stored directly in wp-config.php.
 
 = 0.3.0 =
 * Added bounded scan history and current-versus-previous finding comparisons.

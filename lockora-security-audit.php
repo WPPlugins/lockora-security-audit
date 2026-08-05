@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Lockora Security Audit
  * Description: Lockora Security Audit provides WordPress security checks, hardening guidance, vulnerability posture scanning, and optional AI client reports where supported.
- * Version: 0.3.0
+ * Version: 0.3.1
  * Author: Guido Schad
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Main Lockora Security Audit plugin controller.
  */
 final class Lockora_Security_Audit_Plugin {
-	public const VERSION = '0.3.0';
+	public const VERSION = '0.3.1';
 
 	private const OPTION_HARDENING            = 'lockora_hardening';
 	private const OPTION_LAST_SCAN            = 'lockora_last_scan';
@@ -53,6 +53,8 @@ final class Lockora_Security_Audit_Plugin {
 		add_action( 'admin_post_lockora_generate_ai_summary', array( __CLASS__, 'handle_generate_ai_summary' ) );
 		add_action( 'admin_post_lockora_save_wordfence_key', array( __CLASS__, 'handle_save_wordfence_key' ) );
 		add_action( 'admin_post_lockora_generate_salts', array( __CLASS__, 'handle_generate_salts' ) );
+		add_action( 'admin_post_lockora_rotate_salts', array( __CLASS__, 'handle_rotate_salts' ) );
+		add_action( 'admin_post_lockora_export_core_integrity', array( __CLASS__, 'handle_export_core_integrity' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_admin_assets' ) );
 		add_action( 'send_headers', array( __CLASS__, 'maybe_send_security_headers' ) );
 		add_action( 'wp_login', array( __CLASS__, 'record_last_login' ), 10, 2 );
@@ -87,6 +89,23 @@ final class Lockora_Security_Audit_Plugin {
 			plugins_url( 'assets/admin.css', __FILE__ ),
 			array(),
 			self::VERSION
+		);
+
+		wp_enqueue_script(
+			'lockora-admin',
+			plugins_url( 'assets/admin.js', __FILE__ ),
+			array(),
+			self::VERSION,
+			true
+		);
+
+		wp_localize_script(
+			'lockora-admin',
+			'lockoraAdmin',
+			array(
+				'copied'     => __( 'Copied.', 'lockora-security-audit' ),
+				'copyFailed' => __( 'Copy failed. Select the file list and copy it manually.', 'lockora-security-audit' ),
+			)
 		);
 	}
 
@@ -395,6 +414,11 @@ final class Lockora_Security_Audit_Plugin {
 								</div>
 							</details>
 						<?php endif; ?>
+						<?php
+						if ( 'core_file_integrity' === $finding['id'] && ! empty( $finding['extra']['extra'] ) && is_array( $finding['extra']['extra'] ) ) {
+							self::render_copy_extra_files_button( $finding['extra']['extra'], (string) $finding['id'] );
+						}
+						?>
 					<?php else : ?>
 						<?php if ( 'core_file_integrity' === $finding['id'] && 'pass' !== $finding['status'] ) : ?>
 							<div style="margin-top: 6px; font-style: italic; color: #8c8f94;">
@@ -403,6 +427,9 @@ final class Lockora_Security_Audit_Plugin {
 						<?php endif; ?>
 					<?php endif; ?>
 				</div>
+			<?php endif; ?>
+			<?php if ( 'core_file_integrity' === $finding['id'] ) : ?>
+				<?php self::render_core_integrity_actions(); ?>
 			<?php endif; ?>
 			<?php if ( 'pass' !== $status ) : ?>
 				<p class="lockora-related-tool">
@@ -420,6 +447,37 @@ final class Lockora_Security_Audit_Plugin {
 				</p>
 			<?php endif; ?>
 		</article>
+		<?php
+	}
+
+	private static function render_core_integrity_actions(): void {
+		$export_url = admin_url( 'admin-post.php?action=lockora_export_core_integrity' );
+		$csv_url    = wp_nonce_url( add_query_arg( 'format', 'csv', $export_url ), 'lockora_export_core_integrity' );
+		$txt_url    = wp_nonce_url( add_query_arg( 'format', 'txt', $export_url ), 'lockora_export_core_integrity' );
+		?>
+		<p class="lockora-integrity-actions">
+			<a class="button button-secondary button-small" href="<?php echo esc_url( $csv_url ); ?>"><?php esc_html_e( 'Export CSV', 'lockora-security-audit' ); ?></a>
+			<a class="button button-secondary button-small" href="<?php echo esc_url( $txt_url ); ?>"><?php esc_html_e( 'Export TXT', 'lockora-security-audit' ); ?></a>
+		</p>
+		<?php
+	}
+
+	private static function render_copy_extra_files_button( array $paths, string $finding_id ): void {
+		$paths = array_values( array_filter( array_map( 'strval', $paths ) ) );
+
+		if ( empty( $paths ) ) {
+			return;
+		}
+
+		$source_id = 'lockora-extra-files-' . sanitize_html_class( $finding_id );
+		?>
+		<p class="lockora-copy-extra">
+			<button type="button" class="button button-secondary button-small" data-lockora-copy-target="<?php echo esc_attr( $source_id ); ?>">
+				<?php esc_html_e( 'Copy Extra Files', 'lockora-security-audit' ); ?>
+			</button>
+			<span class="description" data-lockora-copy-status aria-live="polite"></span>
+		</p>
+		<textarea id="<?php echo esc_attr( $source_id ); ?>" class="lockora-copy-source" readonly aria-hidden="true" tabindex="-1"><?php echo esc_textarea( implode( "\n", $paths ) ); ?></textarea>
 		<?php
 	}
 
@@ -547,6 +605,22 @@ final class Lockora_Security_Audit_Plugin {
 				</form>
 				<p class="description"><?php esc_html_e( 'Generating salts updates wp-config.php and logs in users may need to sign in again.', 'lockora-security-audit' ); ?></p>
 			<?php endif; ?>
+			<form class="lockora-salt-rotation" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<?php wp_nonce_field( 'lockora_rotate_salts' ); ?>
+				<input type="hidden" name="action" value="lockora_rotate_salts">
+				<?php
+				submit_button(
+					__( 'Rotate All Salt Keys', 'lockora-security-audit' ),
+					'delete',
+					'submit',
+					false,
+					array(
+						'data-lockora-confirm' => __( 'Rotate all WordPress authentication keys and salts? This signs out every user immediately.', 'lockora-security-audit' ),
+					)
+				);
+				?>
+			</form>
+			<p class="description"><?php esc_html_e( 'Replaces authentication keys and salts defined directly in wp-config.php. Values managed by another configuration file are left untouched.', 'lockora-security-audit' ); ?></p>
 		</section>
 		<?php
 	}
@@ -620,6 +694,53 @@ final class Lockora_Security_Audit_Plugin {
 		}
 
 		self::redirect_with_message( __( 'Missing wp-config.php salts were generated. Sign in again if your session expires.', 'lockora-security-audit' ) );
+	}
+
+	public static function handle_rotate_salts(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to update wp-config.php.', 'lockora-security-audit' ) );
+		}
+
+		check_admin_referer( 'lockora_rotate_salts' );
+
+		$result = self::rotate_wp_config_salts();
+
+		if ( is_wp_error( $result ) ) {
+			self::redirect_with_message( sprintf( /* translators: %s: wp-config.php update error. */ __( 'Salt rotation failed: %s', 'lockora-security-audit' ), $result->get_error_message() ) );
+		}
+
+		set_transient(
+			'lockora_notice_' . get_current_user_id(),
+			__( 'All WordPress authentication keys and salts were rotated. Sign in again to continue.', 'lockora-security-audit' ),
+			MINUTE_IN_SECONDS
+		);
+
+		$destination = add_query_arg( 'lockora_notice', '1', admin_url( 'tools.php?page=lockora-security-audit' ) );
+		wp_clear_auth_cookie();
+		wp_safe_redirect( wp_login_url( $destination, true ) );
+		exit;
+	}
+
+	public static function handle_export_core_integrity(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to export security scan data.', 'lockora-security-audit' ) );
+		}
+
+		check_admin_referer( 'lockora_export_core_integrity' );
+
+		$format = isset( $_GET['format'] ) ? sanitize_key( wp_unslash( $_GET['format'] ) ) : '';
+		if ( ! in_array( $format, array( 'csv', 'txt' ), true ) ) {
+			wp_die( esc_html__( 'Unknown export format.', 'lockora-security-audit' ) );
+		}
+
+		$report  = self::get_last_report();
+		$finding = self::get_core_integrity_finding( $report );
+
+		if ( empty( $finding ) ) {
+			wp_die( esc_html__( 'Run a Lockora scan before exporting core integrity data.', 'lockora-security-audit' ) );
+		}
+
+		self::send_core_integrity_export( $report, $finding, $format );
 	}
 
 	public static function handle_generate_ai_summary(): void {
@@ -1838,6 +1959,114 @@ final class Lockora_Security_Audit_Plugin {
 		);
 	}
 
+	private static function get_core_integrity_finding( array $report ): array {
+		foreach ( (array) ( $report['findings'] ?? array() ) as $finding ) {
+			if ( is_array( $finding ) && 'core_file_integrity' === ( $finding['id'] ?? '' ) ) {
+				return $finding;
+			}
+		}
+
+		return array();
+	}
+
+	/**
+	 * Build the individual file rows for an integrity export.
+	 *
+	 * @param array<string, mixed> $finding Core integrity finding.
+	 * @return array<int, array{category: string, path: string}>
+	 */
+	private static function get_core_integrity_export_rows( array $finding ): array {
+		$rows  = array();
+		$extra = (array) ( $finding['extra'] ?? array() );
+
+		foreach ( array( 'altered', 'missing', 'extra' ) as $category ) {
+			foreach ( (array) ( $extra[ $category ] ?? array() ) as $path ) {
+				if ( is_scalar( $path ) && '' !== (string) $path ) {
+					$rows[] = array(
+						'category' => $category,
+						'path'     => (string) $path,
+					);
+				}
+			}
+		}
+
+		if ( empty( $rows ) ) {
+			$rows[] = array(
+				'category' => 'pass' === ( $finding['status'] ?? '' ) ? 'verified' : 'summary',
+				'path'     => 'pass' === ( $finding['status'] ?? '' )
+					? __( 'No integrity exceptions found.', 'lockora-security-audit' )
+					: (string) ( $finding['evidence'] ?? $finding['recommendation'] ?? '' ),
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Send the saved core integrity finding as a download and stop the request.
+	 *
+	 * @param array<string, mixed> $report  Scan report.
+	 * @param array<string, mixed> $finding Core integrity finding.
+	 */
+	private static function send_core_integrity_export( array $report, array $finding, string $format ): void {
+		$scanned_at = (string) ( $report['scanned_at'] ?? '' );
+		$timestamp  = strtotime( $scanned_at );
+		$timestamp  = $timestamp ? $timestamp : time();
+		$filename   = 'lockora-core-integrity-' . gmdate( 'Ymd-His', $timestamp ) . '.' . $format;
+		$rows       = self::get_core_integrity_export_rows( $finding );
+
+		nocache_headers();
+		header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
+
+		if ( 'csv' === $format ) {
+			header( 'Content-Type: text/csv; charset=utf-8' );
+			$output = fopen( 'php://output', 'w' );
+			fputcsv( $output, array( 'scanned_at_utc', 'security_score', 'status', 'severity', 'classification', 'path' ) );
+
+			foreach ( $rows as $row ) {
+				fputcsv(
+					$output,
+					array_map(
+						array( __CLASS__, 'get_csv_safe_value' ),
+						array(
+							$scanned_at,
+							(int) ( $report['score'] ?? 0 ),
+							(string) ( $finding['status'] ?? '' ),
+							(string) ( $finding['severity'] ?? '' ),
+							$row['category'],
+							$row['path'],
+						)
+					)
+				);
+			}
+
+			fclose( $output );
+			exit;
+		}
+
+		header( 'Content-Type: text/plain; charset=utf-8' );
+		$lines = array(
+			'Lockora WordPress Core File Integrity',
+			'Scanned at (UTC): ' . $scanned_at,
+			'Security score: ' . (int) ( $report['score'] ?? 0 ) . '/100',
+			'Status: ' . strtoupper( (string) ( $finding['status'] ?? '' ) ),
+			'',
+		);
+
+		foreach ( $rows as $row ) {
+			$lines[] = ucfirst( $row['category'] ) . ': ' . $row['path'];
+		}
+
+		echo implode( "\r\n", $lines ) . "\r\n";
+		exit;
+	}
+
+	private static function get_csv_safe_value( $value ): string {
+		$value = is_scalar( $value ) ? (string) $value : '';
+
+		return preg_match( '/^[=+\-@\t\r]/', $value ) ? "'" . $value : $value;
+	}
+
 	private static function get_unexpected_core_files( array $checksum_paths ): array {
 		$expected = array_fill_keys( $checksum_paths, true );
 		$extra    = array();
@@ -2603,18 +2832,11 @@ final class Lockora_Security_Audit_Plugin {
 			return $config;
 		}
 
-		$path       = self::get_wp_config_path();
-		$filesystem = self::get_wp_filesystem();
-
-		if ( ! $filesystem || ! $filesystem->is_writable( $path ) ) {
-			return new WP_Error( 'lockora_wp_config_not_writable', __( 'wp-config.php is not writable by WordPress.', 'lockora-security-audit' ) );
-		}
-
 		$updated = $config;
 
 		foreach ( $status['missing'] as $key ) {
 			$definition = "define( '" . $key . "', '" . self::generate_salt_value() . "' );";
-			$pattern    = '/define\s*\(\s*[\'"]' . preg_quote( $key, '/' ) . '[\'"]\s*,\s*[\'"][^\'"]*[\'"]\s*\)\s*;/';
+			$pattern    = self::get_wp_config_salt_definition_pattern( $key );
 			$replaced   = 0;
 
 			// A callback keeps $ and \ in generated salts from being treated as backreferences.
@@ -2633,12 +2855,76 @@ final class Lockora_Security_Audit_Plugin {
 			}
 		}
 
-		if ( $updated === $config ) {
+		return self::write_wp_config_contents( $config, $updated );
+	}
+
+	private static function rotate_wp_config_salts() {
+		$config = self::get_wp_config_contents();
+
+		if ( is_wp_error( $config ) ) {
+			return $config;
+		}
+
+		$unmanaged = array();
+
+		foreach ( self::WP_CONFIG_SALT_KEYS as $key ) {
+			if ( preg_match( self::get_wp_config_salt_definition_pattern( $key ), $config ) ) {
+				continue;
+			}
+
+			if ( preg_match( self::get_wp_config_any_salt_definition_pattern( $key ), $config ) || defined( $key ) ) {
+				$unmanaged[] = $key;
+			}
+		}
+
+		if ( ! empty( $unmanaged ) ) {
+			return new WP_Error(
+				'lockora_wp_config_salts_external',
+				sprintf(
+					/* translators: %s: comma-separated authentication constant names. */
+					__( 'These authentication keys are not stored as string definitions in wp-config.php and were not changed: %s.', 'lockora-security-audit' ),
+					implode( ', ', $unmanaged )
+				)
+			);
+		}
+
+		$updated = $config;
+
+		foreach ( self::WP_CONFIG_SALT_KEYS as $key ) {
+			$definition = "define( '" . $key . "', '" . self::generate_salt_value() . "' );";
+			$replaced   = 0;
+			$updated    = (string) preg_replace_callback(
+				self::get_wp_config_salt_definition_pattern( $key ),
+				static function () use ( $definition ): string {
+					return $definition;
+				},
+				$updated,
+				-1,
+				$replaced
+			);
+
+			if ( 0 === $replaced ) {
+				$updated = self::insert_wp_config_definition( $updated, $definition );
+			}
+		}
+
+		return self::write_wp_config_contents( $config, $updated );
+	}
+
+	private static function write_wp_config_contents( string $original, string $updated ) {
+		if ( $updated === $original ) {
 			return new WP_Error( 'lockora_wp_config_unchanged', __( 'No wp-config.php changes were generated.', 'lockora-security-audit' ) );
 		}
 
 		if ( 0 !== strpos( $updated, '<?php' ) ) {
 			return new WP_Error( 'lockora_wp_config_invalid_result', __( 'The updated wp-config.php would not start with a PHP open tag, so it was not written.', 'lockora-security-audit' ) );
+		}
+
+		$path       = self::get_wp_config_path();
+		$filesystem = self::get_wp_filesystem();
+
+		if ( ! $filesystem || ! $filesystem->is_writable( $path ) ) {
+			return new WP_Error( 'lockora_wp_config_not_writable', __( 'wp-config.php is not writable by WordPress.', 'lockora-security-audit' ) );
 		}
 
 		if ( ! $filesystem->put_contents( $path, $updated, FS_CHMOD_FILE ) ) {
@@ -2648,12 +2934,20 @@ final class Lockora_Security_Audit_Plugin {
 		$written = $filesystem->get_contents( $path );
 
 		if ( $written !== $updated ) {
-			$filesystem->put_contents( $path, $config, FS_CHMOD_FILE );
+			$filesystem->put_contents( $path, $original, FS_CHMOD_FILE );
 
 			return new WP_Error( 'lockora_wp_config_verify_failed', __( 'The wp-config.php write could not be verified, so the original file contents were restored.', 'lockora-security-audit' ) );
 		}
 
 		return true;
+	}
+
+	private static function get_wp_config_salt_definition_pattern( string $key ): string {
+		return '/^[ \t]*define[ \t]*\([ \t]*[\'"]' . preg_quote( $key, '/' ) . '[\'"][ \t]*,[ \t]*(?:\'(?:\\\\.|[^\'\\\\])*\'|"(?:\\\\.|[^"\\\\])*")[ \t]*\)[ \t]*;/m';
+	}
+
+	private static function get_wp_config_any_salt_definition_pattern( string $key ): string {
+		return '/^[ \t]*define[ \t]*\([ \t]*[\'"]' . preg_quote( $key, '/' ) . '[\'"][ \t]*,/m';
 	}
 
 	private static function get_wp_config_contents() {

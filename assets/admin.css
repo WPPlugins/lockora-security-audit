@@ -157,6 +157,26 @@
 	font-weight: 600;
 }
 
+.lockora-integrity-actions,
+.lockora-copy-extra,
+.lockora-salt-rotation {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 12px 0 0;
+}
+
+.lockora-copy-extra .description {
+	margin: 0;
+}
+
+.lockora-copy-source {
+	height: 1px;
+	left: -9999px;
+	position: fixed;
+	width: 1px;
+}
+
 .lockora-empty-state {
 	background: #f6f7f7;
 	border: 1px dashed #a7aaad;
