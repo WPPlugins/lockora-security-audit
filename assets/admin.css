@@ -117,6 +117,46 @@
 	padding: 8px;
 }
 
+.lockora-related-tool {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 12px 0 0;
+}
+
+.lockora-related-tool .description {
+	margin: 0;
+}
+
+.lockora-comparison-grid {
+	display: grid;
+	gap: 10px;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	margin: 16px 0 0;
+}
+
+.lockora-comparison-stat {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	padding: 12px;
+}
+
+.lockora-comparison-stat strong {
+	display: block;
+	font-size: 24px;
+	line-height: 1.1;
+}
+
+.lockora-history-table th,
+.lockora-history-table td {
+	vertical-align: top;
+}
+
+.lockora-current-scan {
+	font-weight: 600;
+}
+
 .lockora-empty-state {
 	background: #f6f7f7;
 	border: 1px dashed #a7aaad;
@@ -446,6 +486,10 @@
 @media (max-width: 782px) {
 	.lockora-grid {
 		grid-template-columns: 1fr;
+	}
+
+	.lockora-comparison-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 
 	.lockora-toggle {

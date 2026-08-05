@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Lockora Security Audit
  * Description: Lockora Security Audit provides WordPress security checks, hardening guidance, vulnerability posture scanning, and optional AI client reports where supported.
- * Version: 0.2.0
+ * Version: 0.3.0
  * Author: Guido Schad
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -22,10 +22,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Main Lockora Security Audit plugin controller.
  */
 final class Lockora_Security_Audit_Plugin {
-	public const VERSION = '0.2.0';
+	public const VERSION = '0.3.0';
 
 	private const OPTION_HARDENING            = 'lockora_hardening';
 	private const OPTION_LAST_SCAN            = 'lockora_last_scan';
+	private const OPTION_SCAN_HISTORY         = 'lockora_scan_history';
+	private const MAX_SCAN_HISTORY            = 20;
 	private const OPTION_LAST_AI_SUMMARY      = 'lockora_last_ai_summary';
 	private const OPTION_LAST_AI_SUMMARY_META = 'lockora_last_ai_summary_meta';
 	private const OPTION_AI_DAILY_USAGE       = 'lockora_ai_daily_usage';
@@ -95,6 +97,12 @@ final class Lockora_Security_Audit_Plugin {
 
 		$report = self::get_last_report();
 
+		if ( ! isset( $report['version'] ) || $report['version'] !== self::VERSION ) {
+			$report = self::run_scan();
+			self::persist_scan_report( $report );
+		}
+
+		$previous_report      = self::get_previous_scan( $report );
 		$summary              = get_option( self::OPTION_LAST_AI_SUMMARY, '' );
 		$grouped              = self::group_findings( $report['findings'] );
 		$wordfence_key_source = self::get_wordfence_api_key_source();
@@ -182,6 +190,9 @@ final class Lockora_Security_Audit_Plugin {
 			<?php endif; ?>
 
 			<?php self::render_ai_client_report( $summary, $report ); ?>
+
+			<?php self::render_scan_comparison( $report, $previous_report ); ?>
+			<?php self::render_scan_history( $report ); ?>
 
 				<section class="lockora-panel">
 					<h2><?php esc_html_e( 'Hardening Toggles', 'lockora-security-audit' ); ?></h2>
@@ -354,7 +365,59 @@ final class Lockora_Security_Audit_Plugin {
 			<h4><?php echo esc_html( $finding['title'] ); ?></h4>
 			<p><?php echo esc_html( $finding['recommendation'] ); ?></p>
 			<?php if ( ! empty( $finding['evidence'] ) ) : ?>
-				<div class="lockora-evidence"><?php echo esc_html( $finding['evidence'] ); ?></div>
+				<div class="lockora-evidence">
+					<?php echo esc_html( $finding['evidence'] ); ?>
+					<?php if ( ! empty( $finding['extra'] ) ) : ?>
+						<?php
+						$has_more = false;
+						foreach ( $finding['extra'] as $type => $paths ) {
+							if ( is_array( $paths ) && count( $paths ) > 5 ) {
+								$has_more = true;
+								break;
+							}
+						}
+						?>
+						<?php if ( $has_more ) : ?>
+							<details class="lockora-extra-details" style="margin-top: 8px; cursor: pointer;">
+								<summary style="font-weight: bold; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen-Sans, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif; font-size: 11px; color: #2271b1; outline: none; user-select: none;"><?php esc_html_e( 'Show all files', 'lockora-security-audit' ); ?></summary>
+								<div style="margin-top: 6px; padding: 6px; background: #fff; border: 1px solid #dcdcde; max-height: 120px; overflow-y: auto; font-family: Consolas, Monaco, monospace; font-size: 11px; line-height: 1.4;">
+									<?php foreach ( $finding['extra'] as $type => $paths ) : ?>
+										<?php if ( ! empty( $paths ) ) : ?>
+											<?php $is_altered = 'altered' === $type; ?>
+											<div style="font-weight: bold; margin-top: 4px;<?php echo $is_altered ? ' color: #b32d2e;' : ''; ?>"><?php echo esc_html( ucfirst( $type ) ); ?>:</div>
+											<ul style="margin: 2px 0 6px 12px; list-style-type: disc; padding: 0;<?php echo $is_altered ? ' color: #b32d2e;' : ''; ?>">
+												<?php foreach ( $paths as $path ) : ?>
+													<li style="margin: 0; padding: 0; overflow-wrap: anywhere;"><?php echo esc_html( $path ); ?></li>
+												<?php endforeach; ?>
+											</ul>
+										<?php endif; ?>
+									<?php endforeach; ?>
+								</div>
+							</details>
+						<?php endif; ?>
+					<?php else : ?>
+						<?php if ( 'core_file_integrity' === $finding['id'] && 'pass' !== $finding['status'] ) : ?>
+							<div style="margin-top: 6px; font-style: italic; color: #8c8f94;">
+								<?php esc_html_e( 'Run a new scan to view the complete list of files.', 'lockora-security-audit' ); ?>
+							</div>
+						<?php endif; ?>
+					<?php endif; ?>
+				</div>
+			<?php endif; ?>
+			<?php if ( 'pass' !== $status ) : ?>
+				<p class="lockora-related-tool">
+					<?php if ( self::is_who_changed_it_active() ) : ?>
+						<a class="button button-secondary" href="<?php echo esc_url( admin_url( 'admin.php?page=whochita-log' ) ); ?>">
+							<?php esc_html_e( 'Open Activity Log', 'lockora-security-audit' ); ?>
+						</a>
+						<span class="description"><?php esc_html_e( 'Review nearby changes in Who Changed It?', 'lockora-security-audit' ); ?></span>
+					<?php else : ?>
+						<a class="button button-secondary" href="https://wordpress.org/plugins/who-changed-it/" target="_blank" rel="noopener noreferrer">
+							<?php esc_html_e( 'Install Who Changed It?', 'lockora-security-audit' ); ?>
+						</a>
+						<span class="description"><?php esc_html_e( 'See who changed it, when, and what happened.', 'lockora-security-audit' ); ?></span>
+					<?php endif; ?>
+				</p>
 			<?php endif; ?>
 		</article>
 		<?php
@@ -368,7 +431,7 @@ final class Lockora_Security_Audit_Plugin {
 		check_admin_referer( 'lockora_run_scan' );
 
 		$report = self::run_scan();
-		update_option( self::OPTION_LAST_SCAN, $report, false );
+		self::persist_scan_report( $report );
 
 		self::redirect_with_message( __( 'Security scan completed.', 'lockora-security-audit' ) );
 	}
@@ -379,7 +442,7 @@ final class Lockora_Security_Audit_Plugin {
 		}
 
 		$report = self::run_scan();
-		update_option( self::OPTION_LAST_SCAN, $report, false );
+		self::persist_scan_report( $report );
 
 		return $report;
 	}
@@ -574,6 +637,7 @@ final class Lockora_Security_Audit_Plugin {
 
 		if ( empty( $report['findings'] ) ) {
 			$report = self::run_scan();
+			self::persist_scan_report( $report );
 		}
 
 		$ai_state = self::get_ai_generation_state( $report );
@@ -1051,6 +1115,7 @@ final class Lockora_Security_Audit_Plugin {
 		$score = self::calculate_score( $findings );
 
 		return array(
+			'version'    => self::VERSION,
 			'scanned_at' => gmdate( 'c' ),
 			'score'      => $score,
 			'counts'     => $counts,
@@ -1126,12 +1191,7 @@ final class Lockora_Security_Audit_Plugin {
 	private static function get_last_report(): array {
 		$report = get_option( self::OPTION_LAST_SCAN, array() );
 
-		if (
-			is_array( $report )
-			&& isset( $report['score'], $report['counts'], $report['findings'] )
-			&& is_array( $report['counts'] )
-			&& is_array( $report['findings'] )
-		) {
+		if ( is_array( $report ) && self::is_scan_report( $report ) ) {
 			return $report;
 		}
 
@@ -1147,7 +1207,295 @@ final class Lockora_Security_Audit_Plugin {
 		);
 	}
 
-	private static function finding( string $id, string $status, string $severity, string $title, string $recommendation, string $evidence = '', string $group = 'Configuration' ): array {
+	/**
+	 * Store a scan, retain a compact bounded history, and notify integrations.
+	 *
+	 * @param array<string, mixed> $report The completed scan report.
+	 * @return array<string, mixed> The report that was current before this scan.
+	 */
+	private static function persist_scan_report( array $report ): array {
+		$previous = self::get_last_report();
+		$previous = self::is_scan_report( $previous ) ? $previous : array();
+		$history  = self::get_scan_history();
+		$entry    = self::build_scan_history_entry( $report );
+
+		if ( empty( $history ) || (string) ( $history[0]['scanned_at'] ?? '' ) !== (string) $entry['scanned_at'] ) {
+			array_unshift( $history, $entry );
+			$history = array_slice( $history, 0, self::MAX_SCAN_HISTORY );
+			update_option( self::OPTION_SCAN_HISTORY, $history, false );
+		}
+
+		update_option( self::OPTION_LAST_SCAN, $report, false );
+
+		/**
+		 * Fires after Lockora has stored a completed scan.
+		 *
+		 * @param array<string, mixed> $report          The completed scan report.
+		 * @param array<string, mixed> $previous_report The prior scan report, if available.
+		 */
+		do_action( 'lockora_scan_completed', $report, $previous );
+
+		return $previous;
+	}
+
+	/**
+	 * Determine whether an array contains the minimum shape of a scan report.
+	 *
+	 * @param array<string, mixed> $report Candidate report.
+	 */
+	private static function is_scan_report( array $report ): bool {
+		return ! empty( $report['scanned_at'] )
+			&& isset( $report['score'], $report['counts'], $report['findings'] )
+			&& is_array( $report['counts'] )
+			&& is_array( $report['findings'] );
+	}
+
+	/**
+	 * Read the newest-first compact scan history.
+	 *
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function get_scan_history(): array {
+		$history = get_option( self::OPTION_SCAN_HISTORY, array() );
+
+		if ( ! is_array( $history ) ) {
+			return array();
+		}
+
+		return array_values(
+			array_filter(
+				$history,
+				static function ( $entry ): bool {
+					return is_array( $entry )
+						&& isset( $entry['scanned_at'], $entry['score'], $entry['counts'], $entry['findings'] )
+						&& is_array( $entry['counts'] )
+						&& is_array( $entry['findings'] );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Keep only the fields needed to compare and display historical scans.
+	 *
+	 * @param array<string, mixed> $report The full scan report.
+	 * @return array<string, mixed>
+	 */
+	private static function build_scan_history_entry( array $report ): array {
+		$findings = array();
+
+		foreach ( (array) ( $report['findings'] ?? array() ) as $finding ) {
+			if ( ! is_array( $finding ) || empty( $finding['id'] ) ) {
+				continue;
+			}
+
+			$findings[] = array(
+				'id'       => (string) $finding['id'],
+				'status'   => (string) ( $finding['status'] ?? 'warning' ),
+				'severity' => (string) ( $finding['severity'] ?? 'medium' ),
+				'title'    => (string) ( $finding['title'] ?? $finding['id'] ),
+			);
+		}
+
+		return array(
+			'version'    => (string) ( $report['version'] ?? self::VERSION ),
+			'scanned_at' => (string) ( $report['scanned_at'] ?? gmdate( 'c' ) ),
+			'score'      => (int) ( $report['score'] ?? 0 ),
+			'counts'     => array(
+				'pass'    => (int) ( $report['counts']['pass'] ?? 0 ),
+				'warning' => (int) ( $report['counts']['warning'] ?? 0 ),
+				'fail'    => (int) ( $report['counts']['fail'] ?? 0 ),
+			),
+			'findings'   => $findings,
+		);
+	}
+
+	/**
+	 * Get the scan immediately before the currently displayed one.
+	 *
+	 * @param array<string, mixed> $report Current scan report.
+	 * @return array<string, mixed>
+	 */
+	private static function get_previous_scan( array $report ): array {
+		$history = self::get_scan_history();
+
+		foreach ( $history as $index => $entry ) {
+			if ( (string) ( $entry['scanned_at'] ?? '' ) === (string) ( $report['scanned_at'] ?? '' ) ) {
+				return isset( $history[ $index + 1 ] ) && is_array( $history[ $index + 1 ] ) ? $history[ $index + 1 ] : array();
+			}
+		}
+
+		return isset( $history[0] ) && is_array( $history[0] ) ? $history[0] : array();
+	}
+
+	/**
+	 * Compare finding status and severity between two reports.
+	 *
+	 * @return array<string, array<int, array<string, mixed>>>
+	 */
+	private static function compare_scan_reports( array $current, array $previous ): array {
+		$comparison = array(
+			'new'       => array(),
+			'resolved'  => array(),
+			'changed'   => array(),
+			'unchanged' => array(),
+		);
+		$current_by_id  = self::index_scan_findings( (array) ( $current['findings'] ?? array() ) );
+		$previous_by_id = self::index_scan_findings( (array) ( $previous['findings'] ?? array() ) );
+
+		foreach ( $current_by_id as $id => $finding ) {
+			if ( ! isset( $previous_by_id[ $id ] ) ) {
+				if ( 'pass' === (string) ( $finding['status'] ?? '' ) ) {
+					$comparison['unchanged'][] = $finding;
+				} else {
+					$comparison['new'][] = $finding;
+				}
+				continue;
+			}
+
+			$old = $previous_by_id[ $id ];
+			if ( 'pass' !== (string) ( $old['status'] ?? '' ) && 'pass' === (string) ( $finding['status'] ?? '' ) ) {
+				$comparison['resolved'][] = $finding;
+			} elseif ( 'pass' === (string) ( $old['status'] ?? '' ) && 'pass' !== (string) ( $finding['status'] ?? '' ) ) {
+				$comparison['new'][] = $finding;
+			} elseif ( (string) ( $old['status'] ?? '' ) !== (string) ( $finding['status'] ?? '' ) || (string) ( $old['severity'] ?? '' ) !== (string) ( $finding['severity'] ?? '' ) ) {
+				$comparison['changed'][] = $finding;
+			} else {
+				$comparison['unchanged'][] = $finding;
+			}
+		}
+
+		foreach ( $previous_by_id as $id => $finding ) {
+			if ( ! isset( $current_by_id[ $id ] ) && 'pass' !== (string) ( $finding['status'] ?? '' ) ) {
+				$comparison['resolved'][] = $finding;
+			}
+		}
+
+		return $comparison;
+	}
+
+	/**
+	 * Index findings by their stable check identifier.
+	 *
+	 * @param array<int, mixed> $findings Finding list.
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function index_scan_findings( array $findings ): array {
+		$indexed = array();
+
+		foreach ( $findings as $finding ) {
+			if ( is_array( $finding ) && ! empty( $finding['id'] ) ) {
+				$indexed[ (string) $finding['id'] ] = $finding;
+			}
+		}
+
+		return $indexed;
+	}
+
+	private static function render_scan_comparison( array $report, array $previous_report ): void {
+		?>
+		<section class="lockora-panel">
+			<h2><?php esc_html_e( 'Scan Comparison', 'lockora-security-audit' ); ?></h2>
+			<?php if ( empty( $previous_report['scanned_at'] ) ) : ?>
+				<p class="description"><?php esc_html_e( 'Run another scan to compare new, resolved, and changed findings against this baseline.', 'lockora-security-audit' ); ?></p>
+			<?php else : ?>
+				<?php
+				$comparison      = self::compare_scan_reports( $report, $previous_report );
+				$previous_date    = strtotime( (string) $previous_report['scanned_at'] );
+				$previous_display = $previous_date ? gmdate( 'Y-m-d H:i:s', $previous_date ) : (string) $previous_report['scanned_at'];
+				$stats            = array(
+					'new'       => __( 'New findings', 'lockora-security-audit' ),
+					'resolved'  => __( 'Resolved findings', 'lockora-security-audit' ),
+					'changed'   => __( 'Changed findings', 'lockora-security-audit' ),
+					'unchanged' => __( 'Unchanged checks', 'lockora-security-audit' ),
+				);
+				?>
+				<p class="description">
+					<?php
+					printf(
+						/* translators: %s: previous scan date and time in UTC. */
+						esc_html__( 'Compared with the scan from %s UTC.', 'lockora-security-audit' ),
+						esc_html( $previous_display )
+					);
+					?>
+				</p>
+				<div class="lockora-comparison-grid">
+					<?php foreach ( $stats as $key => $label ) : ?>
+						<div class="lockora-comparison-stat">
+							<strong><?php echo esc_html( (string) count( $comparison[ $key ] ) ); ?></strong>
+							<span><?php echo esc_html( $label ); ?></span>
+						</div>
+					<?php endforeach; ?>
+				</div>
+			<?php endif; ?>
+		</section>
+		<?php
+	}
+
+	private static function render_scan_history( array $report ): void {
+		$history = self::get_scan_history();
+
+		if ( empty( $history ) ) {
+			return;
+		}
+		?>
+		<section class="lockora-panel">
+			<h2><?php esc_html_e( 'Scan History', 'lockora-security-audit' ); ?></h2>
+			<table class="widefat striped lockora-history-table">
+				<thead>
+					<tr>
+						<th scope="col"><?php esc_html_e( 'Date (UTC)', 'lockora-security-audit' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'Score', 'lockora-security-audit' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'Passed', 'lockora-security-audit' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'Warnings', 'lockora-security-audit' ); ?></th>
+						<th scope="col"><?php esc_html_e( 'Failures', 'lockora-security-audit' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ( array_slice( $history, 0, 10 ) as $entry ) : ?>
+						<?php
+						$scanned_at = (string) ( $entry['scanned_at'] ?? '' );
+						$date       = strtotime( $scanned_at );
+						$is_current = $scanned_at === (string) ( $report['scanned_at'] ?? '' );
+						?>
+						<tr class="<?php echo $is_current ? 'lockora-current-scan' : ''; ?>">
+							<td>
+								<?php echo esc_html( $date ? gmdate( 'Y-m-d H:i:s', $date ) : $scanned_at ); ?>
+								<?php if ( $is_current ) : ?>
+									<span class="description"><?php esc_html_e( 'Current', 'lockora-security-audit' ); ?></span>
+								<?php endif; ?>
+							</td>
+							<td><?php echo esc_html( (string) ( $entry['score'] ?? 0 ) ); ?>/100</td>
+							<td><?php echo esc_html( (string) ( $entry['counts']['pass'] ?? 0 ) ); ?></td>
+							<td><?php echo esc_html( (string) ( $entry['counts']['warning'] ?? 0 ) ); ?></td>
+							<td><?php echo esc_html( (string) ( $entry['counts']['fail'] ?? 0 ) ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		</section>
+		<?php
+	}
+
+	private static function is_who_changed_it_active(): bool {
+		if ( class_exists( 'WHOCHITA_Logger' ) ) {
+			return true;
+		}
+
+		$active_plugins = (array) get_option( 'active_plugins', array() );
+		if ( in_array( 'who-changed-it/who-changed-it.php', $active_plugins, true ) ) {
+			return true;
+		}
+
+		if ( is_multisite() ) {
+			$network_plugins = (array) get_site_option( 'active_sitewide_plugins', array() );
+			return isset( $network_plugins['who-changed-it/who-changed-it.php'] );
+		}
+
+		return false;
+	}
+
+	private static function finding( string $id, string $status, string $severity, string $title, string $recommendation, string $evidence = '', string $group = 'Configuration', array $extra = array() ): array {
 		return array(
 			'id'             => $id,
 			'status'         => $status,
@@ -1156,6 +1504,7 @@ final class Lockora_Security_Audit_Plugin {
 			'recommendation' => $recommendation,
 			'evidence'       => $evidence,
 			'group'          => $group,
+			'extra'          => $extra,
 		);
 	}
 
@@ -1480,7 +1829,12 @@ final class Lockora_Security_Audit_Plugin {
 				count( $extra ),
 				implode( ' | ', $samples )
 			),
-			__( 'Core Integrity', 'lockora-security-audit' )
+			__( 'Core Integrity', 'lockora-security-audit' ),
+			array(
+				'altered' => $altered,
+				'missing' => $missing,
+				'extra'   => $extra,
+			)
 		);
 	}
 

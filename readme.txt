@@ -4,7 +4,7 @@ Tags: security, hardening, vulnerability scanner, ai, site health
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.2.0
+Stable tag: 0.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,10 +14,15 @@ Lockora Security Audit checks WordPress security posture, hardening, core integr
 
 Lockora Security Audit helps site owners and agencies review a WordPress site's security posture from the admin area.
 
+== Works well with Who Changed It? ==
+
+Lockora finds security weaknesses. [Who Changed It? - Activity Log](https://wordpress.org/plugins/who-changed-it/) shows what changed, who changed it, and when, with severity classification, field-level diffs, and alerts. Use both together to connect a security finding to the activity that caused it.
+
 Current prototype features include:
 
 * Manual security scans.
 * Weighted security score out of 100.
+* Bounded scan history with current-versus-previous finding comparisons.
 * WordPress core file integrity checks using official checksums.
 * WordPress authentication key and salt checks, with an explicit action to generate missing salts.
 * Must-use plugin directory presence checks.
@@ -32,6 +37,7 @@ Current prototype features include:
 * Optional known vulnerability matching with a configured Wordfence Intelligence API key.
 * Optional AI client reports on WordPress 7.0+ when the site's AI Connector is configured.
 * Reversible hardening toggles for XML-RPC, REST user routes, generator tag output, and basic security headers.
+* A `lockora_scan_completed` action for integrations that need scan scores and finding counts.
 
 == External Services ==
 
@@ -86,6 +92,18 @@ No. It can optionally use a configured Wordfence Intelligence API key for known 
 The plugin is designed to send sanitized scan findings only. It does not intentionally send passwords, salts, API keys, raw logs, user lists, or file contents.
 
 == Changelog ==
+
+= 0.3.0 =
+* Added bounded scan history and current-versus-previous finding comparisons.
+* Added contextual links from findings to Who Changed It? or its WordPress.org listing.
+* Added the `lockora_scan_completed` action for scan-result integrations.
+
+= 0.2.2 =
+* Added: style altered WordPress core files list items and heading in red color (#b32d2e) for enhanced visibility.
+
+= 0.2.1 =
+* Fixed: core integrity checks now show the full list of altered/missing/extra files through an interactive collapsible UI details panel when there are more than 5 files.
+* Added: auto-trigger scan update when loading the admin dashboard after plugin upgrade, ensuring the detailed file lists are populated immediately without manual intervention.
 
 = 0.2.0 =
 * Fixed: wp-config.php can now be found one directory above the WordPress root, matching core behavior.

@@ -19,6 +19,7 @@ function lockora_security_audit_uninstall_site(): void {
 	$options = array(
 		'lockora_hardening',
 		'lockora_last_scan',
+		'lockora_scan_history',
 		'lockora_last_ai_summary',
 		'lockora_last_ai_summary_meta',
 		'lockora_ai_daily_usage',
