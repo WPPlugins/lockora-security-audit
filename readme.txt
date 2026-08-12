@@ -4,7 +4,7 @@ Tags: security, hardening, vulnerability scanner, ai, site health
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 0.3.1
+Stable tag: 0.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,6 +24,7 @@ Current prototype features include:
 * Weighted security score out of 100.
 * Bounded scan history with current-versus-previous finding comparisons.
 * WordPress core file integrity checks using official checksums, with CSV and TXT exports.
+* Bounded wp-content anomaly scanning for executable uploads, unexpected PHP files outside standard code directories, runtime executables, and exposed backup or secret-like files, with CSV/TXT exports and clipboard copying.
 * WordPress authentication key and salt checks, with explicit actions to generate missing salts or rotate the keys stored in wp-config.php.
 * Must-use plugin directory presence checks.
 * PHP version status using WordPress.org Serve Happy data.
@@ -87,11 +88,30 @@ No. The scanner works without AI on WordPress 6.0 and newer. AI client reports a
 
 No. It can optionally use a configured Wordfence Intelligence API key for known vulnerability matching.
 
+= Does the wp-content scan validate every plugin and theme file? =
+
+No. Plugin, theme, must-use plugin, and language directories contain legitimate executable files and are excluded from this anomaly pass by default. Lockora checks their update and vulnerability posture separately. The anomaly scan focuses on uploads, the wp-content root, cache and upgrade locations, backups, and secret-like files.
+
+Developers can tune the scan with the `lockora_wp_content_allowed_files`, `lockora_wp_content_excluded_paths`, `lockora_wp_content_executable_extensions`, `lockora_wp_content_sensitive_extensions`, `lockora_wp_content_archive_extensions`, `lockora_wp_content_scan_max_files`, and `lockora_wp_content_max_reported_paths` filters. Allowed and excluded paths are relative to the wp-content directory.
+
 = Does Lockora Security Audit send secrets to AI providers? =
 
 The plugin is designed to send sanitized scan findings only. It does not intentionally send passwords, salts, API keys, raw logs, user lists, or file contents.
 
 == Changelog ==
+
+= 0.4.2 =
+* Refined finding cards with stronger visual hierarchy, compact file metrics, categorized path previews, and unified file action toolbars.
+
+= 0.4.1 =
+* Added CSV and TXT exports plus clipboard copying for reported wp-content anomaly paths.
+
+= 0.4.0 =
+* Added a bounded wp-content anomaly scan for executable uploads, unexpected executables outside standard code directories, runtime executables, and backup or secret-like files.
+* Added filters for wp-content allowlists, exclusions, executable and sensitive extensions, and scan/reporting limits.
+
+= 0.3.2 =
+* Moved the Who Changed It? integration action from individual finding cards to a single action at the top of Findings.
 
 = 0.3.1 =
 * Added CSV and TXT exports for WordPress core integrity results.

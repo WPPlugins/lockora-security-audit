@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Lockora Security Audit
  * Description: Lockora Security Audit provides WordPress security checks, hardening guidance, vulnerability posture scanning, and optional AI client reports where supported.
- * Version: 0.3.1
+ * Version: 0.4.2
  * Author: Guido Schad
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -22,12 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Main Lockora Security Audit plugin controller.
  */
 final class Lockora_Security_Audit_Plugin {
-	public const VERSION = '0.3.1';
+	public const VERSION = '0.4.2';
 
 	private const OPTION_HARDENING            = 'lockora_hardening';
 	private const OPTION_LAST_SCAN            = 'lockora_last_scan';
 	private const OPTION_SCAN_HISTORY         = 'lockora_scan_history';
 	private const MAX_SCAN_HISTORY            = 20;
+	private const MAX_WP_CONTENT_SCAN_FILES   = 25000;
+	private const MAX_WP_CONTENT_REPORT_PATHS = 500;
 	private const OPTION_LAST_AI_SUMMARY      = 'lockora_last_ai_summary';
 	private const OPTION_LAST_AI_SUMMARY_META = 'lockora_last_ai_summary_meta';
 	private const OPTION_AI_DAILY_USAGE       = 'lockora_ai_daily_usage';
@@ -55,6 +57,7 @@ final class Lockora_Security_Audit_Plugin {
 		add_action( 'admin_post_lockora_generate_salts', array( __CLASS__, 'handle_generate_salts' ) );
 		add_action( 'admin_post_lockora_rotate_salts', array( __CLASS__, 'handle_rotate_salts' ) );
 		add_action( 'admin_post_lockora_export_core_integrity', array( __CLASS__, 'handle_export_core_integrity' ) );
+		add_action( 'admin_post_lockora_export_wp_content_anomalies', array( __CLASS__, 'handle_export_wp_content_anomalies' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_admin_assets' ) );
 		add_action( 'send_headers', array( __CLASS__, 'maybe_send_security_headers' ) );
 		add_action( 'wp_login', array( __CLASS__, 'record_last_login' ), 10, 2 );
@@ -276,6 +279,9 @@ final class Lockora_Security_Audit_Plugin {
 
 				<section class="lockora-panel">
 					<h2><?php esc_html_e( 'Findings', 'lockora-security-audit' ); ?></h2>
+					<?php if ( ! empty( $report['findings'] ) ) : ?>
+						<?php self::render_who_changed_it_findings_action(); ?>
+					<?php endif; ?>
 					<?php if ( empty( $report['findings'] ) ) : ?>
 						<div class="lockora-empty-state">
 							<strong><?php esc_html_e( 'No scan results yet', 'lockora-security-audit' ); ?></strong>
@@ -373,111 +379,235 @@ final class Lockora_Security_Audit_Plugin {
 	}
 
 	private static function render_finding_card( array $finding ): void {
-		$status   = isset( $finding['status'] ) ? $finding['status'] : 'warning';
-		$severity = isset( $finding['severity'] ) ? $finding['severity'] : 'medium';
+		$finding_id      = isset( $finding['id'] ) ? (string) $finding['id'] : '';
+		$status          = isset( $finding['status'] ) ? $finding['status'] : 'warning';
+		$severity        = isset( $finding['severity'] ) ? $finding['severity'] : 'medium';
+		$is_file_finding = in_array( $finding_id, array( 'core_file_integrity', 'wp_content_anomalies' ), true );
+		$card_classes    = array( 'lockora-finding-card', 'lockora-card-' . $status );
+
+		if ( $is_file_finding ) {
+			$card_classes[] = 'lockora-finding-card-wide';
+		}
 		?>
-		<article class="<?php echo esc_attr( 'lockora-finding-card lockora-card-' . $status ); ?>">
+		<article class="<?php echo esc_attr( implode( ' ', $card_classes ) ); ?>">
 			<div class="lockora-finding-top">
-				<span class="<?php echo esc_attr( 'lockora-pill lockora-' . $status ); ?>"><?php echo esc_html( strtoupper( $status ) ); ?></span>
-				<span class="<?php echo esc_attr( 'lockora-severity lockora-severity-' . $severity ); ?>"><?php echo esc_html( ucfirst( $severity ) ); ?></span>
-			</div>
-			<h4><?php echo esc_html( $finding['title'] ); ?></h4>
-			<p><?php echo esc_html( $finding['recommendation'] ); ?></p>
-			<?php if ( ! empty( $finding['evidence'] ) ) : ?>
-				<div class="lockora-evidence">
-					<?php echo esc_html( $finding['evidence'] ); ?>
-					<?php if ( ! empty( $finding['extra'] ) ) : ?>
-						<?php
-						$has_more = false;
-						foreach ( $finding['extra'] as $type => $paths ) {
-							if ( is_array( $paths ) && count( $paths ) > 5 ) {
-								$has_more = true;
-								break;
-							}
-						}
-						?>
-						<?php if ( $has_more ) : ?>
-							<details class="lockora-extra-details" style="margin-top: 8px; cursor: pointer;">
-								<summary style="font-weight: bold; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen-Sans, Ubuntu, Cantarell, 'Helvetica Neue', sans-serif; font-size: 11px; color: #2271b1; outline: none; user-select: none;"><?php esc_html_e( 'Show all files', 'lockora-security-audit' ); ?></summary>
-								<div style="margin-top: 6px; padding: 6px; background: #fff; border: 1px solid #dcdcde; max-height: 120px; overflow-y: auto; font-family: Consolas, Monaco, monospace; font-size: 11px; line-height: 1.4;">
-									<?php foreach ( $finding['extra'] as $type => $paths ) : ?>
-										<?php if ( ! empty( $paths ) ) : ?>
-											<?php $is_altered = 'altered' === $type; ?>
-											<div style="font-weight: bold; margin-top: 4px;<?php echo $is_altered ? ' color: #b32d2e;' : ''; ?>"><?php echo esc_html( ucfirst( $type ) ); ?>:</div>
-											<ul style="margin: 2px 0 6px 12px; list-style-type: disc; padding: 0;<?php echo $is_altered ? ' color: #b32d2e;' : ''; ?>">
-												<?php foreach ( $paths as $path ) : ?>
-													<li style="margin: 0; padding: 0; overflow-wrap: anywhere;"><?php echo esc_html( $path ); ?></li>
-												<?php endforeach; ?>
-											</ul>
-										<?php endif; ?>
-									<?php endforeach; ?>
-								</div>
-							</details>
-						<?php endif; ?>
-						<?php
-						if ( 'core_file_integrity' === $finding['id'] && ! empty( $finding['extra']['extra'] ) && is_array( $finding['extra']['extra'] ) ) {
-							self::render_copy_extra_files_button( $finding['extra']['extra'], (string) $finding['id'] );
-						}
-						?>
-					<?php else : ?>
-						<?php if ( 'core_file_integrity' === $finding['id'] && 'pass' !== $finding['status'] ) : ?>
-							<div style="margin-top: 6px; font-style: italic; color: #8c8f94;">
-								<?php esc_html_e( 'Run a new scan to view the complete list of files.', 'lockora-security-audit' ); ?>
-							</div>
-						<?php endif; ?>
-					<?php endif; ?>
+				<div class="lockora-finding-heading">
+					<span class="<?php echo esc_attr( 'lockora-pill lockora-' . $status ); ?>"><?php echo esc_html( strtoupper( $status ) ); ?></span>
+					<h4><?php echo esc_html( $finding['title'] ); ?></h4>
 				</div>
+				<span class="<?php echo esc_attr( 'lockora-severity lockora-severity-' . $severity ); ?>">
+					<span class="screen-reader-text"><?php esc_html_e( 'Severity:', 'lockora-security-audit' ); ?></span>
+					<?php echo esc_html( ucfirst( $severity ) ); ?>
+				</span>
+			</div>
+			<p class="lockora-recommendation"><?php echo esc_html( $finding['recommendation'] ); ?></p>
+			<?php if ( ! empty( $finding['evidence'] ) ) : ?>
+				<?php if ( $is_file_finding && ! empty( $finding['meta'] ) ) : ?>
+					<?php self::render_file_finding_evidence( $finding ); ?>
+				<?php else : ?>
+					<?php self::render_standard_finding_evidence( $finding ); ?>
+				<?php endif; ?>
 			<?php endif; ?>
-			<?php if ( 'core_file_integrity' === $finding['id'] ) : ?>
-				<?php self::render_core_integrity_actions(); ?>
-			<?php endif; ?>
-			<?php if ( 'pass' !== $status ) : ?>
-				<p class="lockora-related-tool">
-					<?php if ( self::is_who_changed_it_active() ) : ?>
-						<a class="button button-secondary" href="<?php echo esc_url( admin_url( 'admin.php?page=whochita-log' ) ); ?>">
-							<?php esc_html_e( 'Open Activity Log', 'lockora-security-audit' ); ?>
-						</a>
-						<span class="description"><?php esc_html_e( 'Review nearby changes in Who Changed It?', 'lockora-security-audit' ); ?></span>
-					<?php else : ?>
-						<a class="button button-secondary" href="https://wordpress.org/plugins/who-changed-it/" target="_blank" rel="noopener noreferrer">
-							<?php esc_html_e( 'Install Who Changed It?', 'lockora-security-audit' ); ?>
-						</a>
-						<span class="description"><?php esc_html_e( 'See who changed it, when, and what happened.', 'lockora-security-audit' ); ?></span>
-					<?php endif; ?>
-				</p>
+			<?php if ( 'core_file_integrity' === $finding_id ) : ?>
+				<?php self::render_core_integrity_actions( $finding ); ?>
+			<?php elseif ( 'wp_content_anomalies' === $finding_id ) : ?>
+				<?php self::render_wp_content_anomaly_actions( $finding ); ?>
 			<?php endif; ?>
 		</article>
 		<?php
 	}
 
-	private static function render_core_integrity_actions(): void {
-		$export_url = admin_url( 'admin-post.php?action=lockora_export_core_integrity' );
-		$csv_url    = wp_nonce_url( add_query_arg( 'format', 'csv', $export_url ), 'lockora_export_core_integrity' );
-		$txt_url    = wp_nonce_url( add_query_arg( 'format', 'txt', $export_url ), 'lockora_export_core_integrity' );
+	private static function render_standard_finding_evidence( array $finding ): void {
 		?>
-		<p class="lockora-integrity-actions">
-			<a class="button button-secondary button-small" href="<?php echo esc_url( $csv_url ); ?>"><?php esc_html_e( 'Export CSV', 'lockora-security-audit' ); ?></a>
-			<a class="button button-secondary button-small" href="<?php echo esc_url( $txt_url ); ?>"><?php esc_html_e( 'Export TXT', 'lockora-security-audit' ); ?></a>
+		<div class="lockora-evidence">
+			<?php echo esc_html( $finding['evidence'] ); ?>
+			<?php if ( empty( $finding['extra'] ) && 'core_file_integrity' === ( $finding['id'] ?? '' ) && 'pass' !== ( $finding['status'] ?? '' ) ) : ?>
+				<div class="lockora-evidence-note"><?php esc_html_e( 'Run a new scan to view the complete list of files.', 'lockora-security-audit' ); ?></div>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+
+	private static function render_file_finding_evidence( array $finding ): void {
+		$finding_id = (string) ( $finding['id'] ?? '' );
+		$meta       = (array) ( $finding['meta'] ?? array() );
+
+		if ( 'core_file_integrity' === $finding_id ) {
+			$rows    = self::get_finding_extra_rows( $finding, array( 'altered', 'missing', 'extra' ) );
+			$metrics = array(
+				array( 'value' => (int) ( $meta['checked'] ?? 0 ), 'label' => __( 'Files checked', 'lockora-security-audit' ), 'tone' => 'neutral' ),
+				array( 'value' => (int) ( $meta['altered'] ?? 0 ), 'label' => __( 'Altered', 'lockora-security-audit' ), 'tone' => 'fail' ),
+				array( 'value' => (int) ( $meta['missing'] ?? 0 ), 'label' => __( 'Missing', 'lockora-security-audit' ), 'tone' => 'fail' ),
+				array( 'value' => (int) ( $meta['extra'] ?? 0 ), 'label' => __( 'Extra', 'lockora-security-audit' ), 'tone' => 'warning' ),
+			);
+		} else {
+			$rows           = self::get_finding_extra_rows(
+				$finding,
+				array( 'executable uploads', 'unexpected root executable', 'runtime executable', 'unexpected content executable', 'backup or sensitive file', 'unreadable file' )
+			);
+			$critical_count = (int) ( $meta['executable_uploads'] ?? 0 ) + (int) ( $meta['root_executables'] ?? 0 );
+			$review_count   = (int) ( $meta['runtime_executables'] ?? 0 ) + (int) ( $meta['content_executables'] ?? 0 ) + (int) ( $meta['sensitive_files'] ?? 0 ) + (int) ( $meta['unreadable_files'] ?? 0 );
+			$metrics        = array(
+				array( 'value' => (int) ( $meta['scanned'] ?? 0 ), 'label' => __( 'Files checked', 'lockora-security-audit' ), 'tone' => 'neutral' ),
+				array( 'value' => $critical_count, 'label' => __( 'Critical paths', 'lockora-security-audit' ), 'tone' => 'fail' ),
+				array( 'value' => $review_count, 'label' => __( 'Needs review', 'lockora-security-audit' ), 'tone' => 'warning' ),
+				array( 'value' => count( $rows ), 'label' => __( 'Paths listed', 'lockora-security-audit' ), 'tone' => 'neutral' ),
+			);
+		}
+		?>
+		<div class="lockora-evidence lockora-file-evidence">
+			<div class="lockora-file-metrics">
+				<?php foreach ( $metrics as $metric ) : ?>
+					<?php $metric_tone = $metric['value'] > 0 ? $metric['tone'] : 'neutral'; ?>
+					<div class="<?php echo esc_attr( 'lockora-file-metric lockora-file-metric-' . $metric_tone ); ?>">
+						<strong><?php echo esc_html( number_format_i18n( $metric['value'] ) ); ?></strong>
+						<span><?php echo esc_html( $metric['label'] ); ?></span>
+					</div>
+				<?php endforeach; ?>
+			</div>
+
+			<?php if ( ! empty( $meta['truncated'] ) ) : ?>
+				<p class="lockora-scan-limit-note"><?php esc_html_e( 'The scan reached its configured file limit. Results may be incomplete.', 'lockora-security-audit' ); ?></p>
+			<?php endif; ?>
+
+			<?php if ( ! empty( $rows ) ) : ?>
+				<div class="lockora-file-preview">
+					<?php foreach ( array_slice( $rows, 0, 4 ) as $row ) : ?>
+						<div class="lockora-file-row">
+							<span class="<?php echo esc_attr( 'lockora-file-kind lockora-file-kind-' . self::get_file_category_tone( $row['category'] ) ); ?>"><?php echo esc_html( self::get_file_category_label( $row['category'] ) ); ?></span>
+							<code><?php echo esc_html( $row['path'] ); ?></code>
+						</div>
+					<?php endforeach; ?>
+				</div>
+				<?php if ( count( $rows ) > 4 ) : ?>
+					<?php self::render_file_finding_details( $rows ); ?>
+				<?php endif; ?>
+			<?php endif; ?>
+		</div>
+		<?php
+	}
+
+	private static function render_file_finding_details( array $rows ): void {
+		$grouped_rows = array();
+
+		foreach ( $rows as $row ) {
+			$grouped_rows[ $row['category'] ][] = $row['path'];
+		}
+		?>
+		<details class="lockora-extra-details">
+			<summary><?php echo esc_html( sprintf( /* translators: %d: number of reported file paths. */ __( 'Review all %d reported paths', 'lockora-security-audit' ), count( $rows ) ) ); ?></summary>
+			<div class="lockora-file-details-list">
+				<?php foreach ( $grouped_rows as $category => $paths ) : ?>
+					<strong><?php echo esc_html( self::get_file_category_label( $category ) ); ?></strong>
+					<ul>
+						<?php foreach ( $paths as $path ) : ?>
+							<li><code><?php echo esc_html( $path ); ?></code></li>
+						<?php endforeach; ?>
+					</ul>
+				<?php endforeach; ?>
+			</div>
+		</details>
+		<?php
+	}
+
+	private static function get_file_category_label( string $category ): string {
+		$labels = array(
+			'altered'                       => __( 'Altered', 'lockora-security-audit' ),
+			'missing'                       => __( 'Missing', 'lockora-security-audit' ),
+			'extra'                         => __( 'Extra', 'lockora-security-audit' ),
+			'executable uploads'            => __( 'Executable upload', 'lockora-security-audit' ),
+			'unexpected root executable'    => __( 'Root executable', 'lockora-security-audit' ),
+			'runtime executable'            => __( 'Runtime executable', 'lockora-security-audit' ),
+			'unexpected content executable' => __( 'Content executable', 'lockora-security-audit' ),
+			'backup or sensitive file'      => __( 'Backup or sensitive', 'lockora-security-audit' ),
+			'unreadable file'                => __( 'Unreadable', 'lockora-security-audit' ),
+		);
+
+		return $labels[ $category ] ?? ucfirst( $category );
+	}
+
+	private static function get_file_category_tone( string $category ): string {
+		if ( in_array( $category, array( 'altered', 'missing', 'executable uploads', 'unexpected root executable' ), true ) ) {
+			return 'fail';
+		}
+
+		return 'warning';
+	}
+
+	private static function render_who_changed_it_findings_action(): void {
+		?>
+		<p class="lockora-related-tool">
+			<?php if ( self::is_who_changed_it_active() ) : ?>
+				<a class="button button-secondary" href="<?php echo esc_url( admin_url( 'admin.php?page=whochita-log' ) ); ?>">
+					<?php esc_html_e( 'Open Activity Log', 'lockora-security-audit' ); ?>
+				</a>
+				<span class="description"><?php esc_html_e( 'Review changes alongside these findings in Who Changed It?.', 'lockora-security-audit' ); ?></span>
+			<?php else : ?>
+				<a class="button button-secondary" href="https://wordpress.org/plugins/who-changed-it/" target="_blank" rel="noopener noreferrer">
+					<?php esc_html_e( 'Install Who Changed It?', 'lockora-security-audit' ); ?>
+				</a>
+				<span class="description"><?php esc_html_e( 'See who changed it, when, and what happened.', 'lockora-security-audit' ); ?></span>
+			<?php endif; ?>
 		</p>
 		<?php
 	}
 
-	private static function render_copy_extra_files_button( array $paths, string $finding_id ): void {
-		$paths = array_values( array_filter( array_map( 'strval', $paths ) ) );
+	private static function render_core_integrity_actions( array $finding ): void {
+		$export_url = admin_url( 'admin-post.php?action=lockora_export_core_integrity' );
+		$csv_url    = wp_nonce_url( add_query_arg( 'format', 'csv', $export_url ), 'lockora_export_core_integrity' );
+		$txt_url    = wp_nonce_url( add_query_arg( 'format', 'txt', $export_url ), 'lockora_export_core_integrity' );
+		$extra      = (array) ( $finding['extra']['extra'] ?? array() );
+		$paths      = array_values( array_filter( array_map( 'strval', $extra ) ) );
+		$source_id  = 'lockora-extra-files-' . sanitize_html_class( (string) ( $finding['id'] ?? 'core' ) );
+		?>
+		<p class="lockora-file-actions">
+			<a class="button button-secondary button-small" href="<?php echo esc_url( $csv_url ); ?>"><span class="dashicons dashicons-download" aria-hidden="true"></span><?php esc_html_e( 'Export CSV', 'lockora-security-audit' ); ?></a>
+			<a class="button button-secondary button-small" href="<?php echo esc_url( $txt_url ); ?>"><span class="dashicons dashicons-download" aria-hidden="true"></span><?php esc_html_e( 'Export TXT', 'lockora-security-audit' ); ?></a>
+			<?php if ( ! empty( $paths ) ) : ?>
+				<button type="button" class="button button-secondary button-small" data-lockora-copy-target="<?php echo esc_attr( $source_id ); ?>">
+					<span class="dashicons dashicons-clipboard" aria-hidden="true"></span><?php esc_html_e( 'Copy Extra Files', 'lockora-security-audit' ); ?>
+				</button>
+				<span class="description" data-lockora-copy-status aria-live="polite"></span>
+			<?php endif; ?>
+		</p>
+		<?php if ( ! empty( $paths ) ) : ?>
+			<textarea id="<?php echo esc_attr( $source_id ); ?>" class="lockora-copy-source" readonly aria-hidden="true" tabindex="-1"><?php echo esc_textarea( implode( "\n", $paths ) ); ?></textarea>
+		<?php endif; ?>
+		<?php
+	}
 
-		if ( empty( $paths ) ) {
-			return;
+	private static function render_wp_content_anomaly_actions( array $finding ): void {
+		$export_url = admin_url( 'admin-post.php?action=lockora_export_wp_content_anomalies' );
+		$csv_url    = wp_nonce_url( add_query_arg( 'format', 'csv', $export_url ), 'lockora_export_wp_content_anomalies' );
+		$txt_url    = wp_nonce_url( add_query_arg( 'format', 'txt', $export_url ), 'lockora_export_wp_content_anomalies' );
+		$rows       = self::get_wp_content_anomaly_export_rows( $finding );
+		$copy_lines = array();
+
+		foreach ( $rows as $row ) {
+			if ( in_array( $row['category'], array( 'verified', 'summary' ), true ) ) {
+				continue;
+			}
+
+			$category     = str_replace( array( "\r", "\n" ), ' ', $row['category'] );
+			$path         = str_replace( array( "\r", "\n" ), ' ', $row['path'] );
+			$copy_lines[] = ucfirst( $category ) . ': ' . $path;
 		}
 
-		$source_id = 'lockora-extra-files-' . sanitize_html_class( $finding_id );
+		$source_id = 'lockora-wp-content-files-' . sanitize_html_class( (string) $finding['id'] );
 		?>
-		<p class="lockora-copy-extra">
-			<button type="button" class="button button-secondary button-small" data-lockora-copy-target="<?php echo esc_attr( $source_id ); ?>">
-				<?php esc_html_e( 'Copy Extra Files', 'lockora-security-audit' ); ?>
-			</button>
-			<span class="description" data-lockora-copy-status aria-live="polite"></span>
+		<p class="lockora-file-actions">
+			<a class="button button-secondary button-small" href="<?php echo esc_url( $csv_url ); ?>"><span class="dashicons dashicons-download" aria-hidden="true"></span><?php esc_html_e( 'Export CSV', 'lockora-security-audit' ); ?></a>
+			<a class="button button-secondary button-small" href="<?php echo esc_url( $txt_url ); ?>"><span class="dashicons dashicons-download" aria-hidden="true"></span><?php esc_html_e( 'Export TXT', 'lockora-security-audit' ); ?></a>
+			<?php if ( ! empty( $copy_lines ) ) : ?>
+				<button type="button" class="button button-secondary button-small" data-lockora-copy-target="<?php echo esc_attr( $source_id ); ?>">
+					<span class="dashicons dashicons-clipboard" aria-hidden="true"></span><?php esc_html_e( 'Copy File List', 'lockora-security-audit' ); ?>
+				</button>
+				<span class="description" data-lockora-copy-status aria-live="polite"></span>
+			<?php endif; ?>
 		</p>
-		<textarea id="<?php echo esc_attr( $source_id ); ?>" class="lockora-copy-source" readonly aria-hidden="true" tabindex="-1"><?php echo esc_textarea( implode( "\n", $paths ) ); ?></textarea>
+		<?php if ( ! empty( $copy_lines ) ) : ?>
+			<textarea id="<?php echo esc_attr( $source_id ); ?>" class="lockora-copy-source" readonly aria-hidden="true" tabindex="-1"><?php echo esc_textarea( implode( "\n", $copy_lines ) ); ?></textarea>
+		<?php endif; ?>
 		<?php
 	}
 
@@ -741,6 +871,28 @@ final class Lockora_Security_Audit_Plugin {
 		}
 
 		self::send_core_integrity_export( $report, $finding, $format );
+	}
+
+	public static function handle_export_wp_content_anomalies(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to export security scan data.', 'lockora-security-audit' ) );
+		}
+
+		check_admin_referer( 'lockora_export_wp_content_anomalies' );
+
+		$format = isset( $_GET['format'] ) ? sanitize_key( wp_unslash( $_GET['format'] ) ) : '';
+		if ( ! in_array( $format, array( 'csv', 'txt' ), true ) ) {
+			wp_die( esc_html__( 'Unknown export format.', 'lockora-security-audit' ) );
+		}
+
+		$report  = self::get_last_report();
+		$finding = self::get_report_finding( $report, 'wp_content_anomalies' );
+
+		if ( empty( $finding ) ) {
+			wp_die( esc_html__( 'Run a Lockora scan before exporting wp-content anomaly data.', 'lockora-security-audit' ) );
+		}
+
+		self::send_wp_content_anomaly_export( $report, $finding, $format );
 	}
 
 	public static function handle_generate_ai_summary(): void {
@@ -1185,6 +1337,7 @@ final class Lockora_Security_Audit_Plugin {
 			self::check_security_headers(),
 			self::check_core_update_posture(),
 			self::check_core_file_integrity(),
+			self::check_wp_content_anomalies(),
 			self::check_plugin_update_posture(),
 			self::check_theme_update_posture(),
 			self::check_vulnerability_feed(),
@@ -1616,7 +1769,7 @@ final class Lockora_Security_Audit_Plugin {
 		return false;
 	}
 
-	private static function finding( string $id, string $status, string $severity, string $title, string $recommendation, string $evidence = '', string $group = 'Configuration', array $extra = array() ): array {
+	private static function finding( string $id, string $status, string $severity, string $title, string $recommendation, string $evidence = '', string $group = 'Configuration', array $extra = array(), array $meta = array() ): array {
 		return array(
 			'id'             => $id,
 			'status'         => $status,
@@ -1626,6 +1779,7 @@ final class Lockora_Security_Audit_Plugin {
 			'evidence'       => $evidence,
 			'group'          => $group,
 			'extra'          => $extra,
+			'meta'           => $meta,
 		);
 	}
 
@@ -1955,13 +2109,23 @@ final class Lockora_Security_Audit_Plugin {
 				'altered' => $altered,
 				'missing' => $missing,
 				'extra'   => $extra,
+			),
+			array(
+				'checked' => $checked,
+				'altered' => count( $altered ),
+				'missing' => count( $missing ),
+				'extra'   => count( $extra ),
 			)
 		);
 	}
 
 	private static function get_core_integrity_finding( array $report ): array {
+		return self::get_report_finding( $report, 'core_file_integrity' );
+	}
+
+	private static function get_report_finding( array $report, string $finding_id ): array {
 		foreach ( (array) ( $report['findings'] ?? array() ) as $finding ) {
-			if ( is_array( $finding ) && 'core_file_integrity' === ( $finding['id'] ?? '' ) ) {
+			if ( is_array( $finding ) && $finding_id === ( $finding['id'] ?? '' ) ) {
 				return $finding;
 			}
 		}
@@ -1976,19 +2140,7 @@ final class Lockora_Security_Audit_Plugin {
 	 * @return array<int, array{category: string, path: string}>
 	 */
 	private static function get_core_integrity_export_rows( array $finding ): array {
-		$rows  = array();
-		$extra = (array) ( $finding['extra'] ?? array() );
-
-		foreach ( array( 'altered', 'missing', 'extra' ) as $category ) {
-			foreach ( (array) ( $extra[ $category ] ?? array() ) as $path ) {
-				if ( is_scalar( $path ) && '' !== (string) $path ) {
-					$rows[] = array(
-						'category' => $category,
-						'path'     => (string) $path,
-					);
-				}
-			}
-		}
+		$rows = self::get_finding_extra_rows( $finding, array( 'altered', 'missing', 'extra' ) );
 
 		if ( empty( $rows ) ) {
 			$rows[] = array(
@@ -2003,17 +2155,107 @@ final class Lockora_Security_Audit_Plugin {
 	}
 
 	/**
+	 * Build the individual file rows for a wp-content anomaly export.
+	 *
+	 * @param array<string, mixed> $finding wp-content anomaly finding.
+	 * @return array<int, array{category: string, path: string}>
+	 */
+	private static function get_wp_content_anomaly_export_rows( array $finding ): array {
+		$rows = self::get_finding_extra_rows(
+			$finding,
+			array(
+				'executable uploads',
+				'unexpected root executable',
+				'runtime executable',
+				'unexpected content executable',
+				'backup or sensitive file',
+				'unreadable file',
+			)
+		);
+
+		if ( empty( $rows ) ) {
+			$rows[] = array(
+				'category' => 'pass' === ( $finding['status'] ?? '' ) ? 'verified' : 'summary',
+				'path'     => 'pass' === ( $finding['status'] ?? '' )
+					? __( 'No wp-content anomalies found.', 'lockora-security-audit' )
+					: (string) ( $finding['evidence'] ?? $finding['recommendation'] ?? '' ),
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Collect path rows from a finding's extra data.
+	 *
+	 * @param array<string, mixed> $finding    Scan finding.
+	 * @param array<int, string>   $categories Ordered category names.
+	 * @return array<int, array{category: string, path: string}>
+	 */
+	private static function get_finding_extra_rows( array $finding, array $categories ): array {
+		$rows  = array();
+		$extra = (array) ( $finding['extra'] ?? array() );
+
+		foreach ( $categories as $category ) {
+			foreach ( (array) ( $extra[ $category ] ?? array() ) as $path ) {
+				if ( is_scalar( $path ) && '' !== (string) $path ) {
+					$rows[] = array(
+						'category' => $category,
+						'path'     => (string) $path,
+					);
+				}
+			}
+		}
+
+		return $rows;
+	}
+
+	/**
 	 * Send the saved core integrity finding as a download and stop the request.
 	 *
 	 * @param array<string, mixed> $report  Scan report.
 	 * @param array<string, mixed> $finding Core integrity finding.
 	 */
 	private static function send_core_integrity_export( array $report, array $finding, string $format ): void {
+		self::send_file_finding_export(
+			$report,
+			$finding,
+			$format,
+			'lockora-core-integrity',
+			'Lockora WordPress Core File Integrity',
+			self::get_core_integrity_export_rows( $finding )
+		);
+	}
+
+	/**
+	 * Send the saved wp-content anomaly finding as a download and stop the request.
+	 *
+	 * @param array<string, mixed> $report  Scan report.
+	 * @param array<string, mixed> $finding wp-content anomaly finding.
+	 */
+	private static function send_wp_content_anomaly_export( array $report, array $finding, string $format ): void {
+		self::send_file_finding_export(
+			$report,
+			$finding,
+			$format,
+			'lockora-wp-content-anomalies',
+			'Lockora wp-content Anomaly Scan',
+			self::get_wp_content_anomaly_export_rows( $finding )
+		);
+	}
+
+	/**
+	 * Send file-oriented finding rows as CSV or plain text.
+	 *
+	 * @param array<string, mixed>                           $report          Scan report.
+	 * @param array<string, mixed>                           $finding         Scan finding.
+	 * @param array<int, array{category: string, path: string}> $rows         Export rows.
+	 */
+	private static function send_file_finding_export( array $report, array $finding, string $format, string $filename_prefix, string $title, array $rows ): void {
 		$scanned_at = (string) ( $report['scanned_at'] ?? '' );
 		$timestamp  = strtotime( $scanned_at );
 		$timestamp  = $timestamp ? $timestamp : time();
-		$filename   = 'lockora-core-integrity-' . gmdate( 'Ymd-His', $timestamp ) . '.' . $format;
-		$rows       = self::get_core_integrity_export_rows( $finding );
+		$filename   = $filename_prefix . '-' . gmdate( 'Ymd-His', $timestamp ) . '.' . $format;
 
 		nocache_headers();
 		header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
@@ -2046,7 +2288,7 @@ final class Lockora_Security_Audit_Plugin {
 
 		header( 'Content-Type: text/plain; charset=utf-8' );
 		$lines = array(
-			'Lockora WordPress Core File Integrity',
+			$title,
 			'Scanned at (UTC): ' . $scanned_at,
 			'Security score: ' . (int) ( $report['score'] ?? 0 ) . '/100',
 			'Status: ' . strtoupper( (string) ( $finding['status'] ?? '' ) ),
@@ -2054,7 +2296,9 @@ final class Lockora_Security_Audit_Plugin {
 		);
 
 		foreach ( $rows as $row ) {
-			$lines[] = ucfirst( $row['category'] ) . ': ' . $row['path'];
+			$category = str_replace( array( "\r", "\n" ), ' ', $row['category'] );
+			$path     = str_replace( array( "\r", "\n" ), ' ', $row['path'] );
+			$lines[]  = ucfirst( $category ) . ': ' . $path;
 		}
 
 		echo implode( "\r\n", $lines ) . "\r\n";
@@ -2138,6 +2382,357 @@ final class Lockora_Security_Audit_Plugin {
 		$suffix = count( $paths ) > 5 ? sprintf( ' +%d more', count( $paths ) - 5 ) : '';
 
 		return array( sprintf( '%s: %s%s', $label, implode( ', ', $sample ), $suffix ) );
+	}
+
+	private static function check_wp_content_anomalies(): array {
+		$content_root = defined( 'WP_CONTENT_DIR' ) ? WP_CONTENT_DIR : ABSPATH . 'wp-content';
+
+		if ( ! is_dir( $content_root ) || ! is_readable( $content_root ) ) {
+			return self::finding(
+				'wp_content_anomalies',
+				'warning',
+				'medium',
+				__( 'WP-Content Anomaly Scan', 'lockora-security-audit' ),
+				__( 'Confirm that the wp-content directory exists and is readable by WordPress.', 'lockora-security-audit' ),
+				__( 'The wp-content directory could not be scanned.', 'lockora-security-audit' ),
+				__( 'Filesystem', 'lockora-security-audit' )
+			);
+		}
+
+		$allowed_files = self::normalize_wp_content_filter_paths(
+			(array) apply_filters(
+				'lockora_wp_content_allowed_files',
+				array(
+					'.htaccess',
+					'web.config',
+					'advanced-cache.php',
+					'blog-deleted.php',
+					'blog-inactive.php',
+					'blog-suspended.php',
+					'db.php',
+					'db-error.php',
+					'fatal-error-handler.php',
+					'maintenance.php',
+					'object-cache.php',
+					'sunrise.php',
+				)
+			)
+		);
+		$excluded_paths = self::normalize_wp_content_filter_paths(
+			(array) apply_filters(
+				'lockora_wp_content_excluded_paths',
+				array( '.git', '.svn', 'languages', 'mu-plugins', 'node_modules', 'plugins', 'themes', 'wflogs' )
+			)
+		);
+		$executable_extensions = self::normalize_wp_content_extensions(
+			(array) apply_filters(
+				'lockora_wp_content_executable_extensions',
+				array( 'php', 'php2', 'php3', 'php4', 'php5', 'php6', 'php7', 'php8', 'pht', 'phtm', 'phtml', 'phar', 'phps', 'inc' )
+			)
+		);
+		$sensitive_extensions = self::normalize_wp_content_extensions(
+			(array) apply_filters(
+				'lockora_wp_content_sensitive_extensions',
+				array( 'sql', 'sqlite', 'db', 'env', 'pem', 'key', 'bak', 'old', 'orig', 'save', 'swp' )
+			)
+		);
+		$archive_extensions = self::normalize_wp_content_extensions(
+			(array) apply_filters(
+				'lockora_wp_content_archive_extensions',
+				array( 'zip', 'tar', 'gz', 'tgz', 'bz2', '7z', 'rar' )
+			)
+		);
+		$max_files = (int) apply_filters( 'lockora_wp_content_scan_max_files', self::MAX_WP_CONTENT_SCAN_FILES );
+		$max_files = max( 1000, min( 100000, $max_files ) );
+		$max_paths = (int) apply_filters( 'lockora_wp_content_max_reported_paths', self::MAX_WP_CONTENT_REPORT_PATHS );
+		$max_paths = max( 50, min( 2000, $max_paths ) );
+		$uploads_path = self::get_wp_content_uploads_path( $content_root );
+
+		$categories = array(
+			'executable uploads'            => array(),
+			'unexpected root executable'    => array(),
+			'runtime executable'            => array(),
+			'unexpected content executable' => array(),
+			'backup or sensitive file'      => array(),
+			'unreadable file'                => array(),
+		);
+		$counts     = array_fill_keys( array_keys( $categories ), 0 );
+		$scanned    = 0;
+		$reported   = 0;
+		$truncated  = false;
+
+		try {
+			$directory = new RecursiveDirectoryIterator( $content_root, FilesystemIterator::SKIP_DOTS );
+			$filter    = new RecursiveCallbackFilterIterator(
+				$directory,
+				static function ( $current ) use ( $content_root, $excluded_paths ): bool {
+					if ( $current->isLink() ) {
+						return false;
+					}
+
+					$relative_path = self::get_wp_content_relative_path( $content_root, $current->getPathname() );
+
+					return ! self::is_wp_content_path_excluded( $relative_path, $excluded_paths );
+				}
+			);
+			$iterator  = new RecursiveIteratorIterator(
+				$filter,
+				RecursiveIteratorIterator::LEAVES_ONLY,
+				RecursiveIteratorIterator::CATCH_GET_CHILD
+			);
+
+			foreach ( $iterator as $file ) {
+				if ( ! $file->isFile() || $file->isLink() ) {
+					continue;
+				}
+
+				if ( $scanned >= $max_files ) {
+					$truncated = true;
+					break;
+				}
+
+				++$scanned;
+				$relative_path = self::get_wp_content_relative_path( $content_root, $file->getPathname() );
+
+				if ( in_array( strtolower( $relative_path ), $allowed_files, true ) || self::is_benign_wp_content_index_file( $file, $relative_path ) ) {
+					continue;
+				}
+
+				$category = self::classify_wp_content_file(
+					$relative_path,
+					$executable_extensions,
+					$sensitive_extensions,
+					$archive_extensions,
+					$uploads_path
+				);
+
+				if ( '' !== $category ) {
+					self::record_wp_content_anomaly( $counts, $categories, $category, $relative_path, $reported, $max_paths );
+				}
+
+				if ( ! $file->isReadable() ) {
+					self::record_wp_content_anomaly( $counts, $categories, 'unreadable file', $relative_path, $reported, $max_paths );
+				}
+			}
+		} catch ( RuntimeException $exception ) {
+			return self::finding(
+				'wp_content_anomalies',
+				'warning',
+				'medium',
+				__( 'WP-Content Anomaly Scan', 'lockora-security-audit' ),
+				__( 'Review wp-content permissions and retry the scan.', 'lockora-security-audit' ),
+				sprintf( /* translators: %s: filesystem error. */ __( 'The scan stopped because a directory could not be read: %s', 'lockora-security-audit' ), self::sanitize_text( $exception->getMessage(), 300 ) ),
+				__( 'Filesystem', 'lockora-security-audit' )
+			);
+		}
+
+		$failure_count = $counts['executable uploads'] + $counts['unexpected root executable'];
+		$warning_count = $counts['runtime executable'] + $counts['unexpected content executable'] + $counts['backup or sensitive file'] + $counts['unreadable file'] + ( $truncated ? 1 : 0 );
+		$status        = $failure_count > 0 ? 'fail' : ( $warning_count > 0 ? 'warning' : 'pass' );
+		$samples       = array_merge(
+			self::format_integrity_samples( __( 'Executable uploads', 'lockora-security-audit' ), $categories['executable uploads'] ),
+			self::format_integrity_samples( __( 'Unexpected root executables', 'lockora-security-audit' ), $categories['unexpected root executable'] ),
+			self::format_integrity_samples( __( 'Runtime executables', 'lockora-security-audit' ), $categories['runtime executable'] ),
+			self::format_integrity_samples( __( 'Unexpected content executables', 'lockora-security-audit' ), $categories['unexpected content executable'] ),
+			self::format_integrity_samples( __( 'Backup or sensitive files', 'lockora-security-audit' ), $categories['backup or sensitive file'] ),
+			self::format_integrity_samples( __( 'Unreadable files', 'lockora-security-audit' ), $categories['unreadable file'] )
+		);
+		$evidence      = sprintf(
+			/* translators: 1: scanned files, 2: executable uploads, 3: root executables, 4: runtime executables, 5: other content executables, 6: backup/sensitive files, 7: unreadable files. */
+			__( 'Scanned %1$d files. Executable uploads: %2$d, unexpected root executables: %3$d, runtime executables: %4$d, other content executables: %5$d, backup or sensitive files: %6$d, unreadable files: %7$d.', 'lockora-security-audit' ),
+			$scanned,
+			$counts['executable uploads'],
+			$counts['unexpected root executable'],
+			$counts['runtime executable'],
+			$counts['unexpected content executable'],
+			$counts['backup or sensitive file'],
+			$counts['unreadable file']
+		);
+
+		if ( ! empty( $samples ) ) {
+			$evidence .= ' ' . implode( ' | ', $samples );
+		}
+
+		if ( $truncated ) {
+			$evidence .= ' ' . sprintf(
+				/* translators: %d: configured file scan limit. */
+				__( 'The scan stopped at the configured limit of %d files.', 'lockora-security-audit' ),
+				$max_files
+			);
+		}
+
+		if ( array_sum( $counts ) > $reported ) {
+			$evidence .= ' ' . sprintf(
+				/* translators: %d: configured path reporting limit. */
+				__( 'Detailed path output was limited to %d entries.', 'lockora-security-audit' ),
+				$max_paths
+			);
+		}
+
+		if ( 'fail' === $status ) {
+			$recommendation = __( 'Quarantine and inspect unexpected executable files before deleting them. Restore trusted files from clean sources and investigate how they were created.', 'lockora-security-audit' );
+		} elseif ( 'warning' === $status ) {
+			$recommendation = __( 'Review flagged content, runtime, backup, sensitive, or unreadable files and remove them only after confirming they are not required.', 'lockora-security-audit' );
+		} else {
+			$recommendation = __( 'No high-signal wp-content anomalies were detected.', 'lockora-security-audit' );
+		}
+
+		return self::finding(
+			'wp_content_anomalies',
+			$status,
+			'fail' === $status ? 'high' : 'medium',
+			__( 'WP-Content Anomaly Scan', 'lockora-security-audit' ),
+			$recommendation,
+			$evidence,
+			__( 'Filesystem', 'lockora-security-audit' ),
+			array_filter( $categories ),
+			array(
+				'scanned'             => $scanned,
+				'executable_uploads'  => $counts['executable uploads'],
+				'root_executables'     => $counts['unexpected root executable'],
+				'runtime_executables'  => $counts['runtime executable'],
+				'content_executables'  => $counts['unexpected content executable'],
+				'sensitive_files'      => $counts['backup or sensitive file'],
+				'unreadable_files'     => $counts['unreadable file'],
+				'truncated'            => $truncated,
+			)
+		);
+	}
+
+	private static function normalize_wp_content_filter_paths( array $paths ): array {
+		$normalized = array();
+
+		foreach ( $paths as $path ) {
+			if ( ! is_scalar( $path ) ) {
+				continue;
+			}
+
+			$path = strtolower( trim( wp_normalize_path( (string) $path ), '/' ) );
+
+			if ( '' !== $path ) {
+				$normalized[] = $path;
+			}
+		}
+
+		return array_values( array_unique( $normalized ) );
+	}
+
+	private static function normalize_wp_content_extensions( array $extensions ): array {
+		$normalized = array();
+
+		foreach ( $extensions as $extension ) {
+			if ( ! is_scalar( $extension ) ) {
+				continue;
+			}
+
+			$extension = strtolower( ltrim( trim( (string) $extension ), '.' ) );
+
+			if ( '' !== $extension && preg_match( '/^[a-z0-9]+$/', $extension ) ) {
+				$normalized[] = $extension;
+			}
+		}
+
+		return array_values( array_unique( $normalized ) );
+	}
+
+	private static function get_wp_content_relative_path( string $content_root, string $path ): string {
+		$root = trailingslashit( wp_normalize_path( $content_root ) );
+		$path = wp_normalize_path( $path );
+
+		return ltrim( 0 === strpos( $path, $root ) ? substr( $path, strlen( $root ) ) : $path, '/' );
+	}
+
+	private static function get_wp_content_uploads_path( string $content_root ): string {
+		$uploads      = wp_upload_dir( null, false );
+		$uploads_root = isset( $uploads['basedir'] ) ? wp_normalize_path( (string) $uploads['basedir'] ) : '';
+		$content_root = trailingslashit( wp_normalize_path( $content_root ) );
+
+		if ( '' !== $uploads_root && 0 === strpos( $uploads_root, $content_root ) ) {
+			return strtolower( trim( substr( $uploads_root, strlen( $content_root ) ), '/' ) );
+		}
+
+		return 'uploads';
+	}
+
+	private static function is_wp_content_path_excluded( string $relative_path, array $excluded_paths ): bool {
+		$relative_path = strtolower( trim( wp_normalize_path( $relative_path ), '/' ) );
+
+		foreach ( $excluded_paths as $excluded_path ) {
+			if ( $relative_path === $excluded_path || 0 === strpos( $relative_path, $excluded_path . '/' ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static function is_benign_wp_content_index_file( SplFileInfo $file, string $relative_path ): bool {
+		if ( 'index.php' !== strtolower( basename( $relative_path ) ) || ! $file->isReadable() || $file->getSize() > 1024 ) {
+			return false;
+		}
+
+		$contents = file_get_contents( $file->getPathname() );
+
+		if ( false === $contents ) {
+			return false;
+		}
+
+		$contents = ltrim( $contents, "\xEF\xBB\xBF" );
+		$contents = strtolower( preg_replace( '/\s+/', '', trim( $contents ) ) );
+		$contents = preg_replace( '/\?>$/', '', $contents );
+
+		return in_array(
+			$contents,
+			array( '', '<?php//silenceisgolden.', '<?php//silenceisgolden', '<?phpexit;', '<?phpexit();', '<?phpdie;', '<?phpdie();' ),
+			true
+		);
+	}
+
+	private static function classify_wp_content_file( string $relative_path, array $executable_extensions, array $sensitive_extensions, array $archive_extensions, string $uploads_path ): string {
+		$relative_path = strtolower( trim( wp_normalize_path( $relative_path ), '/' ) );
+		$segments      = explode( '/', $relative_path );
+		$filename      = basename( $relative_path );
+		$extension     = strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) );
+		$name_parts    = array_slice( explode( '.', $filename ), 1 );
+		$is_executable = ! empty( array_intersect( $name_parts, $executable_extensions ) );
+		$is_upload     = '' === $uploads_path || $relative_path === $uploads_path || 0 === strpos( $relative_path, $uploads_path . '/' );
+		$is_root       = 1 === count( $segments );
+		$runtime_dirs  = array( 'ai1wm-backups', 'backup', 'backups', 'cache', 'caches', 'upgrade', 'upgrade-temp-backup', 'updraft' );
+		$is_runtime    = ! empty( array_intersect( $segments, $runtime_dirs ) );
+
+		if ( $is_executable && $is_upload ) {
+			return 'executable uploads';
+		}
+
+		if ( $is_executable && $is_root ) {
+			return 'unexpected root executable';
+		}
+
+		if ( $is_executable && $is_runtime ) {
+			return 'runtime executable';
+		}
+
+		if ( $is_executable ) {
+			return 'unexpected content executable';
+		}
+
+		$sensitive_names = array( '.env', 'debug.log', 'error_log', 'wp-config.php', 'wp-config.php.bak', 'wp-config.php.old' );
+		$is_sensitive     = in_array( $filename, $sensitive_names, true ) || in_array( $extension, $sensitive_extensions, true ) || substr( $filename, -1 ) === '~';
+		$is_backup_name   = (bool) preg_match( '/(?:back[\W_]*up|database|dump|site-copy|wp-config|wordpress)/', $filename );
+		$is_archive       = in_array( $extension, $archive_extensions, true ) && ( $is_root || $is_runtime || ( $is_upload && $is_backup_name ) );
+
+		return $is_sensitive || $is_archive ? 'backup or sensitive file' : '';
+	}
+
+	private static function record_wp_content_anomaly( array &$counts, array &$categories, string $category, string $relative_path, int &$reported, int $max_paths ): void {
+		++$counts[ $category ];
+
+		if ( $reported >= $max_paths ) {
+			return;
+		}
+
+		$categories[ $category ][] = $relative_path;
+		++$reported;
 	}
 
 	private static function check_theme_update_posture(): array {

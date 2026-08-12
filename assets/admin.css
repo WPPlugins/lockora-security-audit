@@ -41,18 +41,21 @@
 
 .lockora-group-header {
 	align-items: center;
-	border-top: 1px solid #dcdcde;
+	border-bottom: 1px solid #dcdcde;
 	display: flex;
 	gap: 16px;
 	justify-content: space-between;
-	margin: 22px 0 12px;
-	padding-top: 18px;
+	margin: 24px 0 14px;
+	padding: 0 0 10px;
 }
 
 .lockora-group-header:first-of-type {
-	border-top: 0;
-	margin-top: 8px;
-	padding-top: 0;
+	margin-top: 14px;
+}
+
+.lockora-group-header h3 {
+	font-size: 16px;
+	line-height: 1.3;
 }
 
 .lockora-group-counts {
@@ -63,58 +66,238 @@
 }
 
 .lockora-finding-grid {
+	align-items: stretch;
 	display: grid;
-	gap: 12px;
-	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+	gap: 14px;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
 }
 
 .lockora-finding-card {
 	background: #fff;
 	border: 1px solid #dcdcde;
-	border-left: 5px solid #8c8f94;
+	border-left: 4px solid #8c8f94;
+	border-radius: 6px;
 	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
 	min-height: 168px;
-	padding: 14px;
+	padding: 16px 18px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+}
+
+.lockora-finding-card-wide {
+	grid-column: 1 / -1;
+	min-height: 0;
 }
 
 .lockora-card-pass {
+	background: #fcfffd;
 	border-left-color: #00a32a;
 }
 
 .lockora-card-warning {
+	background: #fffef9;
 	border-left-color: #dba617;
 }
 
 .lockora-card-fail {
+	background: #fffdfd;
 	border-left-color: #d63638;
 }
 
 .lockora-finding-top {
+	align-items: flex-start;
+	display: flex;
+	gap: 10px;
+	justify-content: space-between;
+}
+
+.lockora-finding-heading {
 	align-items: center;
 	display: flex;
-	justify-content: space-between;
-	gap: 10px;
+	gap: 9px;
+	min-width: 0;
 }
 
 .lockora-finding-card h4 {
 	font-size: 15px;
 	line-height: 1.3;
-	margin: 12px 0 8px;
+	margin: 0;
+	overflow-wrap: anywhere;
 }
 
 .lockora-finding-card p {
 	margin: 0;
 }
 
+.lockora-finding-card .lockora-recommendation {
+	color: #3c434a;
+	line-height: 1.55;
+	margin-top: 11px;
+	max-width: 920px;
+}
+
 .lockora-evidence {
 	background: #f6f7f7;
-	border: 1px solid #dcdcde;
+	border: 0;
+	border-radius: 4px;
 	color: #50575e;
 	font-family: Consolas, Monaco, monospace;
 	font-size: 12px;
-	margin-top: 12px;
+	line-height: 1.55;
+	margin-top: 14px;
 	overflow-wrap: anywhere;
-	padding: 8px;
+	padding: 10px 12px;
+}
+
+.lockora-evidence-note {
+	color: #646970;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	font-style: italic;
+	margin-top: 7px;
+}
+
+.lockora-file-evidence {
+	border: 1px solid #dcdcde;
+	overflow: hidden;
+	padding: 0;
+}
+
+.lockora-file-metrics {
+	background: #fff;
+	border-bottom: 1px solid #dcdcde;
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.lockora-file-metric {
+	border-right: 1px solid #dcdcde;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	min-width: 0;
+	padding: 12px 14px;
+}
+
+.lockora-file-metric:last-child {
+	border-right: 0;
+}
+
+.lockora-file-metric strong {
+	color: #1d2327;
+	display: block;
+	font-size: 20px;
+	line-height: 1.15;
+}
+
+.lockora-file-metric span {
+	color: #646970;
+	display: block;
+	font-size: 11px;
+	font-weight: 600;
+	margin-top: 3px;
+}
+
+.lockora-file-metric-fail strong {
+	color: #b32d2e;
+}
+
+.lockora-file-metric-warning strong {
+	color: #8a5a00;
+}
+
+.lockora-scan-limit-note {
+	background: #fff8e5;
+	border-bottom: 1px solid #e6d6a6;
+	color: #674e00;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	padding: 9px 12px;
+}
+
+.lockora-file-preview {
+	background: #f6f7f7;
+}
+
+.lockora-file-row {
+	align-items: center;
+	border-top: 1px solid #e2e4e7;
+	display: grid;
+	gap: 12px;
+	grid-template-columns: minmax(140px, 190px) minmax(0, 1fr);
+	padding: 9px 12px;
+}
+
+.lockora-file-row:first-child {
+	border-top: 0;
+}
+
+.lockora-file-row code {
+	background: transparent;
+	color: #2c3338;
+	font-size: 12px;
+	overflow-wrap: anywhere;
+	padding: 0;
+}
+
+.lockora-file-kind {
+	border-radius: 999px;
+	display: inline-block;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	font-size: 10px;
+	font-weight: 700;
+	justify-self: start;
+	line-height: 1.2;
+	padding: 4px 7px;
+}
+
+.lockora-file-kind-fail {
+	background: #f8d7da;
+	color: #8a2424;
+}
+
+.lockora-file-kind-warning {
+	background: #fff3cd;
+	color: #674e00;
+}
+
+.lockora-extra-details {
+	border-top: 1px solid #dcdcde;
+}
+
+.lockora-extra-details summary {
+	color: #135e96;
+	cursor: pointer;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	font-size: 12px;
+	font-weight: 600;
+	padding: 10px 12px;
+	user-select: none;
+}
+
+.lockora-file-details-list {
+	background: #fff;
+	border-top: 1px solid #dcdcde;
+	max-height: 240px;
+	overflow-y: auto;
+	padding: 10px 12px;
+}
+
+.lockora-file-details-list strong {
+	display: block;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	font-size: 11px;
+	margin-top: 8px;
+}
+
+.lockora-file-details-list strong:first-child {
+	margin-top: 0;
+}
+
+.lockora-file-details-list ul {
+	margin: 4px 0 10px 18px;
+}
+
+.lockora-file-details-list li {
+	margin: 2px 0;
+	overflow-wrap: anywhere;
 }
 
 .lockora-related-tool {
@@ -157,8 +340,7 @@
 	font-weight: 600;
 }
 
-.lockora-integrity-actions,
-.lockora-copy-extra,
+.lockora-file-actions,
 .lockora-salt-rotation {
 	display: flex;
 	flex-wrap: wrap;
@@ -166,8 +348,24 @@
 	margin: 12px 0 0;
 }
 
-.lockora-copy-extra .description {
+.lockora-file-actions {
+	align-items: center;
+	background: #f6f7f7;
+	border-radius: 0 0 5px 5px;
+	border-top: 1px solid #dcdcde;
+	margin: 14px -18px -16px;
+	padding: 11px 18px;
+}
+
+.lockora-file-actions .description {
 	margin: 0;
+}
+
+.lockora-file-actions .dashicons {
+	font-size: 16px;
+	height: 16px;
+	margin: 2px 4px 0 0;
+	width: 16px;
 }
 
 .lockora-copy-source {
@@ -518,8 +716,19 @@
 	}
 
 	.lockora-group-header {
-		align-items: flex-start;
-		flex-direction: column;
+		gap: 8px;
+	}
+
+	.lockora-file-metrics {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.lockora-file-metric:nth-child(2) {
+		border-right: 0;
+	}
+
+	.lockora-file-metric:nth-child(-n+2) {
+		border-bottom: 1px solid #dcdcde;
 	}
 
 	.lockora-promo-panel {
@@ -543,6 +752,32 @@
 	.lockora-report-hero,
 	.lockora-report-columns,
 	.lockora-report-actions {
+		grid-template-columns: 1fr;
+	}
+}
+
+@media (max-width: 480px) {
+	.lockora-group-header {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+
+	.lockora-group-counts {
+		justify-content: flex-start;
+	}
+
+	.lockora-finding-top {
+		gap: 8px;
+	}
+
+	.lockora-finding-heading {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+
+	.lockora-file-row {
+		align-items: start;
+		gap: 6px;
 		grid-template-columns: 1fr;
 	}
 }
