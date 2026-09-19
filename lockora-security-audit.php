@@ -1,9 +1,11 @@
 <?php
 /**
  * Plugin Name: Lockora Security Audit
+ * Plugin URI: https://wpserverguard.com/
  * Description: Lockora Security Audit provides WordPress security checks, hardening guidance, vulnerability posture scanning, and optional AI client reports where supported.
- * Version: 0.4.2
+ * Version: 0.4.3
  * Author: Guido Schad
+ * Author URI: https://wpserverguard.com/
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Requires at least: 6.0
@@ -22,12 +24,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Main Lockora Security Audit plugin controller.
  */
 final class Lockora_Security_Audit_Plugin {
-	public const VERSION = '0.4.2';
+	public const VERSION = '0.4.3';
 
 	private const OPTION_HARDENING            = 'lockora_hardening';
 	private const OPTION_LAST_SCAN            = 'lockora_last_scan';
 	private const OPTION_SCAN_HISTORY         = 'lockora_scan_history';
 	private const MAX_SCAN_HISTORY            = 20;
+	private const UPLOADS_PROBE_PREFIX        = 'lockora-exec-probe-';
 	private const MAX_WP_CONTENT_SCAN_FILES   = 25000;
 	private const MAX_WP_CONTENT_REPORT_PATHS = 500;
 	private const OPTION_LAST_AI_SUMMARY      = 'lockora_last_ai_summary';
@@ -372,7 +375,15 @@ final class Lockora_Security_Audit_Plugin {
 			</div>
 
 			<footer class="lockora-report-footer">
-				<span><?php esc_html_e( 'Prepared by Guido Schad', 'lockora-security-audit' ); ?></span>
+				<span>
+					<?php
+					printf(
+						/* translators: %s: link to the WP Server Guard homepage. */
+						esc_html__( 'Prepared by Guido Schad, %s', 'lockora-security-audit' ),
+						'<a href="https://wpserverguard.com/" target="_blank" rel="noopener">WP Server Guard</a>'
+					);
+					?>
+				</span>
 			</footer>
 		</section>
 		<?php
@@ -1329,6 +1340,8 @@ final class Lockora_Security_Audit_Plugin {
 	}
 
 	private static function run_scan(): array {
+		self::cleanup_uploads_probe_files();
+
 		$findings = array(
 			self::check_file_editor(),
 			self::check_debug_display(),
@@ -1374,19 +1387,10 @@ final class Lockora_Security_Audit_Plugin {
 		 *
 		 * @param array<int, array<string, string>> $findings Current scan findings.
 		 */
-		$findings = apply_filters( 'lockora_vulnerability_findings', $findings );
+		$findings = self::normalize_findings( (array) apply_filters( 'lockora_vulnerability_findings', $findings ) );
 
-		$counts = array(
-			'pass'    => 0,
-			'warning' => 0,
-			'fail'    => 0,
-		);
-
-		foreach ( $findings as $finding ) {
-			++$counts[ $finding['status'] ];
-		}
-
-		$score = self::calculate_score( $findings );
+		$counts = self::count_findings( $findings );
+		$score  = self::calculate_score( $findings );
 
 		return array(
 			'version'    => self::VERSION,
@@ -1781,6 +1785,46 @@ final class Lockora_Security_Audit_Plugin {
 			'extra'          => $extra,
 			'meta'           => $meta,
 		);
+	}
+
+	/**
+	 * Coerce findings into the shape the counts, score, storage, and UI expect.
+	 *
+	 * Callbacks on lockora_vulnerability_findings are third-party code and can
+	 * return entries with missing, non-scalar, or unrecognised values, so every
+	 * entry is normalised here before anything else reads it.
+	 *
+	 * @param array<int, mixed> $findings Raw finding list.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function normalize_findings( array $findings ): array {
+		$statuses   = array( 'pass', 'warning', 'fail' );
+		$severities = array( 'info', 'low', 'medium', 'high' );
+		$normalized = array();
+
+		foreach ( $findings as $finding ) {
+			if ( ! is_array( $finding ) || ! isset( $finding['id'] ) || ! is_scalar( $finding['id'] ) || '' === (string) $finding['id'] ) {
+				continue;
+			}
+
+			$status   = isset( $finding['status'] ) && is_scalar( $finding['status'] ) ? (string) $finding['status'] : '';
+			$severity = isset( $finding['severity'] ) && is_scalar( $finding['severity'] ) ? (string) $finding['severity'] : '';
+			$group    = isset( $finding['group'] ) && is_scalar( $finding['group'] ) ? trim( (string) $finding['group'] ) : '';
+
+			$normalized[] = array(
+				'id'             => (string) $finding['id'],
+				'status'         => in_array( $status, $statuses, true ) ? $status : 'warning',
+				'severity'       => in_array( $severity, $severities, true ) ? $severity : 'medium',
+				'title'          => isset( $finding['title'] ) && is_scalar( $finding['title'] ) ? (string) $finding['title'] : (string) $finding['id'],
+				'recommendation' => isset( $finding['recommendation'] ) && is_scalar( $finding['recommendation'] ) ? (string) $finding['recommendation'] : '',
+				'evidence'       => isset( $finding['evidence'] ) && is_scalar( $finding['evidence'] ) ? (string) $finding['evidence'] : '',
+				'group'          => '' !== $group ? $group : __( 'Configuration', 'lockora-security-audit' ),
+				'extra'          => isset( $finding['extra'] ) && is_array( $finding['extra'] ) ? $finding['extra'] : array(),
+				'meta'           => isset( $finding['meta'] ) && is_array( $finding['meta'] ) ? $finding['meta'] : array(),
+			);
+		}
+
+		return $normalized;
 	}
 
 	private static function group_findings( array $findings ): array {
@@ -2263,7 +2307,9 @@ final class Lockora_Security_Audit_Plugin {
 		if ( 'csv' === $format ) {
 			header( 'Content-Type: text/csv; charset=utf-8' );
 			$output = fopen( 'php://output', 'w' );
-			fputcsv( $output, array( 'scanned_at_utc', 'security_score', 'status', 'severity', 'classification', 'path' ) );
+			// The delimiter/enclosure/escape arguments are passed explicitly because
+			// PHP 8.4 deprecates relying on the default $escape value.
+			fputcsv( $output, array( 'scanned_at_utc', 'security_score', 'status', 'severity', 'classification', 'path' ), ',', '"', '\\' );
 
 			foreach ( $rows as $row ) {
 				fputcsv(
@@ -2278,7 +2324,10 @@ final class Lockora_Security_Audit_Plugin {
 							$row['category'],
 							$row['path'],
 						)
-					)
+					),
+					',',
+					'"',
+					'\\'
 				);
 			}
 
@@ -2521,7 +2570,7 @@ final class Lockora_Security_Audit_Plugin {
 				'medium',
 				__( 'WP-Content Anomaly Scan', 'lockora-security-audit' ),
 				__( 'Review wp-content permissions and retry the scan.', 'lockora-security-audit' ),
-				sprintf( /* translators: %s: filesystem error. */ __( 'The scan stopped because a directory could not be read: %s', 'lockora-security-audit' ), self::sanitize_text( $exception->getMessage(), 300 ) ),
+				sprintf( /* translators: %s: filesystem error. */ __( 'The scan stopped because a directory could not be read: %s', 'lockora-security-audit' ), self::sanitize_report_text( $exception->getMessage(), 300 ) ),
 				__( 'Filesystem', 'lockora-security-audit' )
 			);
 		}
@@ -3921,6 +3970,58 @@ final class Lockora_Security_Audit_Plugin {
 		);
 	}
 
+	/**
+	 * Delete a single uploads execution probe file.
+	 *
+	 * Registered as a shutdown handler, so it must never raise.
+	 *
+	 * @param string $path Absolute path to the probe file.
+	 */
+	public static function delete_uploads_probe_file( string $path ): void {
+		if ( '' === $path || 0 !== strpos( basename( $path ), self::UPLOADS_PROBE_PREFIX ) || ! is_file( $path ) ) {
+			return;
+		}
+
+		$uploads = wp_get_upload_dir();
+
+		if ( ! empty( $uploads['error'] ) || empty( $uploads['basedir'] ) ) {
+			return;
+		}
+
+		// Never delete outside the uploads directory, whatever path is passed in.
+		if ( 0 !== strpos( wp_normalize_path( $path ), trailingslashit( wp_normalize_path( (string) $uploads['basedir'] ) ) ) ) {
+			return;
+		}
+
+		// wp_delete_file() is used rather than the filesystem API because this can
+		// run during shutdown, where bootstrapping WP_Filesystem is not safe.
+		if ( function_exists( 'wp_delete_file' ) ) {
+			wp_delete_file( $path );
+		}
+	}
+
+	/**
+	 * Remove probe files left behind by a scan that did not finish.
+	 *
+	 * Runs before the checks so an orphaned probe is never reported by the
+	 * wp-content anomaly scan as an executable upload.
+	 */
+	private static function cleanup_uploads_probe_files(): void {
+		$uploads = wp_get_upload_dir();
+
+		if ( ! empty( $uploads['error'] ) || empty( $uploads['basedir'] ) ) {
+			return;
+		}
+
+		$matches = glob( trailingslashit( $uploads['basedir'] ) . self::UPLOADS_PROBE_PREFIX . '*.php' );
+
+		foreach ( (array) $matches as $path ) {
+			if ( is_string( $path ) && is_file( $path ) ) {
+				self::delete_uploads_probe_file( $path );
+			}
+		}
+	}
+
 	private static function check_uploads_php_execution(): array {
 		$title   = __( 'PHP execution in uploads', 'lockora-security-audit' );
 		$group   = __( 'Public Exposure', 'lockora-security-audit' );
@@ -3937,13 +4038,17 @@ final class Lockora_Security_Audit_Plugin {
 		}
 
 		$token     = strtolower( wp_generate_password( 24, false ) );
-		$filename  = 'lockora-exec-probe-' . strtolower( wp_generate_password( 10, false ) ) . '.php';
+		$filename  = self::UPLOADS_PROBE_PREFIX . strtolower( wp_generate_password( 10, false ) ) . '.php';
 		$file_path = trailingslashit( $uploads['basedir'] ) . $filename;
 		$file_url  = trailingslashit( $uploads['baseurl'] ) . $filename;
 
 		if ( ! $filesystem->put_contents( $file_path, "<?php exit( 'lockora-probe-" . $token . "' );", FS_CHMOD_FILE ) ) {
 			return self::finding( 'uploads_php_execution', 'warning', 'medium', $title, __( 'A temporary probe file could not be created in the uploads directory, so the execution check was skipped.', 'lockora-security-audit' ), '', $group );
 		}
+
+		// The loopback request below can time out or fatal, so make sure the probe
+		// is removed even when this request never reaches the delete() call.
+		register_shutdown_function( array( __CLASS__, 'delete_uploads_probe_file' ), $file_path );
 
 		$response = wp_remote_get( $file_url, self::loopback_args( 0 ) );
 		$filesystem->delete( $file_path );

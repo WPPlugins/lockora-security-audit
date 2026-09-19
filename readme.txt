@@ -2,9 +2,9 @@
 Contributors: cmdgw
 Tags: security, hardening, vulnerability scanner, ai, site health
 Requires at least: 6.0
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.4.2
+Stable tag: 0.4.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,6 +13,8 @@ Lockora Security Audit checks WordPress security posture, hardening, core integr
 == Description ==
 
 Lockora Security Audit helps site owners and agencies review a WordPress site's security posture from the admin area.
+
+Built and maintained by [WP Server Guard](https://wpserverguard.com/), WordPress server security and hardening specialists.
 
 == Works well with Who Changed It? ==
 
@@ -99,6 +101,14 @@ Developers can tune the scan with the `lockora_wp_content_allowed_files`, `locko
 The plugin is designed to send sanitized scan findings only. It does not intentionally send passwords, salts, API keys, raw logs, user lists, or file contents.
 
 == Changelog ==
+
+= 0.4.3 =
+* Tested with WordPress 7.1.
+* Fixed: an unreadable directory during the wp-content anomaly scan crashed the scan instead of reporting a warning, because the error path called a helper that does not exist.
+* Fixed: findings supplied through the `lockora_vulnerability_findings` filter are now validated before they are counted, scored, stored, or displayed, so a malformed entry from another plugin can no longer break a scan.
+* Fixed: core integrity and wp-content CSV exports no longer write a PHP 8.4 deprecation notice into the downloaded file.
+* Fixed: the temporary PHP execution probe is now removed from the uploads directory even when the loopback request times out, and stale probes are cleared at the start of every scan so they are no longer reported as executable uploads.
+* Added: vendor links in the plugin header, the plugin description, and the client report footer.
 
 = 0.4.2 =
 * Refined finding cards with stronger visual hierarchy, compact file metrics, categorized path previews, and unified file action toolbars.
