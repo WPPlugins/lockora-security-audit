@@ -258,6 +258,118 @@
 	color: #674e00;
 }
 
+.lockora-file-kind-neutral {
+	background: #e2e4e7;
+	color: #3c434a;
+}
+
+.lockora-account-evidence {
+	border: 1px solid #dcdcde;
+	overflow: hidden;
+	padding: 0;
+}
+
+.lockora-account-list {
+	background: #fff;
+}
+
+.lockora-account-row {
+	align-items: start;
+	border-top: 1px solid #e2e4e7;
+	display: grid;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	gap: 16px;
+	grid-template-columns: minmax(180px, 1fr) minmax(200px, 1.1fr) minmax(260px, 1.5fr) auto;
+	padding: 13px 14px;
+}
+
+.lockora-account-row:first-child {
+	border-top: 0;
+}
+
+.lockora-account-row-fail {
+	box-shadow: inset 3px 0 #d63638;
+}
+
+.lockora-account-row-warning {
+	box-shadow: inset 3px 0 #dba617;
+}
+
+.lockora-account-identity,
+.lockora-account-authority,
+.lockora-account-capabilities {
+	min-width: 0;
+}
+
+.lockora-account-identity strong,
+.lockora-account-identity span,
+.lockora-account-identity small,
+.lockora-account-authority strong,
+.lockora-account-authority small {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+.lockora-account-identity strong {
+	color: #1d2327;
+	font-size: 14px;
+}
+
+.lockora-account-identity span,
+.lockora-account-identity small,
+.lockora-account-authority small {
+	color: #646970;
+	font-size: 11px;
+	margin-top: 3px;
+}
+
+.lockora-account-authority strong {
+	color: #2c3338;
+	font-size: 12px;
+	line-height: 1.4;
+	margin-top: 3px;
+}
+
+.lockora-account-label {
+	color: #646970;
+	display: block;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 1.2;
+	text-transform: uppercase;
+}
+
+.lockora-capability-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-top: 5px;
+}
+
+.lockora-capability {
+	background: #f0f0f1;
+	border: 1px solid #dcdcde;
+	border-radius: 3px;
+	color: #3c434a;
+	font-size: 10px;
+	line-height: 1.3;
+	max-width: 100%;
+	overflow-wrap: anywhere;
+	padding: 3px 5px;
+}
+
+.lockora-account-state {
+	justify-self: end;
+	min-width: 0;
+	text-align: right;
+}
+
+.lockora-account-empty {
+	color: #646970;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+	padding: 14px;
+}
+
 .lockora-extra-details {
 	border-top: 1px solid #dcdcde;
 }
@@ -701,6 +813,69 @@
 	color: #8a2424;
 }
 
+.lockora-key-form input[type="text"] {
+	max-width: 100%;
+	width: 420px;
+}
+
+.lockora-branding-form {
+	margin-top: 14px;
+}
+
+.lockora-environment {
+	margin-top: 4px;
+}
+
+.lockora-schedule-form {
+	display: grid;
+	gap: 4px;
+	max-width: 560px;
+}
+
+.lockora-schedule-form p {
+	margin: 0 0 8px;
+}
+
+.lockora-schedule-form label {
+	display: block;
+	font-weight: 600;
+	margin-bottom: 4px;
+}
+
+.lockora-schedule-form .lockora-checkbox label {
+	display: flex;
+	font-weight: 400;
+	gap: 6px;
+}
+
+.lockora-schedule-form input[type="text"],
+.lockora-schedule-form input[type="url"] {
+	max-width: 100%;
+	width: 420px;
+}
+
+.lockora-inline-form {
+	margin-top: 8px;
+}
+
+.lockora-schedule-status {
+	color: #50575e;
+	margin: 12px 0 0;
+}
+
+.lockora-schedule-status li {
+	margin-bottom: 4px;
+}
+
+.lockora-inventory-row {
+	grid-template-columns: minmax(90px, 110px) minmax(0, 1.2fr) minmax(0, 1fr) auto auto;
+}
+
+.lockora-inventory-name {
+	color: #50575e;
+	overflow-wrap: anywhere;
+}
+
 @media (max-width: 782px) {
 	.lockora-grid {
 		grid-template-columns: 1fr;
@@ -729,6 +904,15 @@
 
 	.lockora-file-metric:nth-child(-n+2) {
 		border-bottom: 1px solid #dcdcde;
+	}
+
+	.lockora-account-row {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.lockora-account-state {
+		justify-self: start;
+		text-align: left;
 	}
 
 	.lockora-promo-panel {
@@ -778,6 +962,14 @@
 	.lockora-file-row {
 		align-items: start;
 		gap: 6px;
+		grid-template-columns: 1fr;
+	}
+
+	.lockora-account-row {
+		grid-template-columns: 1fr;
+	}
+
+	.lockora-inventory-row {
 		grid-template-columns: 1fr;
 	}
 }

@@ -56,9 +56,14 @@ class Lockora_Security_Audit_CLI {
 	 * @param array $assoc_args Associative arguments.
 	 */
 	public function scan( $args, $assoc_args ) {
-		WP_CLI::log( 'Running Lockora security scan...' );
+		// Progress goes to STDERR so JSON, CSV, and YAML on STDOUT stay parseable.
+		$this->progress( 'Running Lockora security scan...' );
 
-		$report = Lockora_Security_Audit_Plugin::run_scan_for_addon( true );
+		$report = Lockora_Security_Audit_Plugin::run_locked_scan( 'cli' );
+
+		if ( is_wp_error( $report ) ) {
+			WP_CLI::error( $report->get_error_message() );
+		}
 
 		$this->render_report( $report, $assoc_args );
 	}
@@ -105,6 +110,19 @@ class Lockora_Security_Audit_CLI {
 	}
 
 	/**
+	 * Writes a progress message to STDERR unless --quiet is set.
+	 *
+	 * @param string $message Message.
+	 */
+	private function progress( $message ) {
+		if ( WP_CLI::get_config( 'quiet' ) ) {
+			return;
+		}
+
+		fwrite( STDERR, $message . PHP_EOL ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI progress output.
+	}
+
+	/**
 	 * Renders a report in the requested format and applies --strict.
 	 *
 	 * @param array $report     Scan report.
@@ -120,7 +138,7 @@ class Lockora_Security_Audit_CLI {
 
 			\WP_CLI\Utils\format_items( $format, $report['findings'], array_map( 'trim', explode( ',', $fields ) ) );
 
-			if ( 'count' !== $format ) {
+			if ( 'table' === $format ) {
 				WP_CLI::log(
 					sprintf(
 						'Score: %1$d/100 (%2$d passed, %3$d warnings, %4$d failures). Scanned: %5$s UTC.',

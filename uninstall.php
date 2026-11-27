@@ -2,8 +2,8 @@
 /**
  * Uninstall cleanup for Lockora Security Audit.
  *
- * Removes all plugin options, transients, and user meta when the plugin is
- * deleted through the WordPress admin.
+ * Removes all plugin options, transients, scheduled events, and user meta when
+ * the plugin is deleted through the WordPress admin.
  *
  * @package LockoraSecurityAudit
  */
@@ -25,14 +25,23 @@ function lockora_security_audit_uninstall_site(): void {
 		'lockora_ai_daily_usage',
 		'lockora_wordfence_api_key',
 		'lockora_ai_generation_lock',
+		'lockora_schedule',
+		'lockora_schedule_state',
+		'lockora_report_prepared_by',
+		'lockora_scan_lock',
 	);
 
 	foreach ( $options as $option ) {
 		delete_option( $option );
 	}
 
+	wp_clear_scheduled_hook( 'lockora_scheduled_scan' );
+	wp_clear_scheduled_hook( 'lockora_background_scan' );
+
+	delete_transient( 'lockora_background_scan_queued' );
 	delete_site_transient( 'lockora_ai_generation_cooldown' );
 	delete_site_transient( 'lockora_wordfence_matches' );
+	delete_site_transient( 'lockora_wordfence_subset' );
 
 	global $wpdb;
 
